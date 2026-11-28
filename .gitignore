@@ -1,0 +1,97 @@
+# ============================================================
+# IncidentIQ .gitignore
+# Go, Python, Docker, IDE
+# ============================================================
+
+# ------ Go ------
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+/bin/
+/dist/
+go.sum.bak
+
+# Generated code (sqlc, etc.)
+services/api/generated/
+
+# ------ Python ------
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# ------ Docker / Compose ------
+.docker/
+docker-compose.override.yml
+
+# ------ Environment & Secrets ------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+
+# ------ Logs ------
+*.log
+logs/
+*.log.*
+
+# ------ OS ------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ------ IDEs ------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.iml
+
+# ------ Misc ------
+*.tmp
+*.bak
+*.orig
+*.rej
+.cache/
+tmp/
+temp/
