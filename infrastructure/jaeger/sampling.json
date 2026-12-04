@@ -1,0 +1,18 @@
+{
+  "default_strategy": {
+    "type": "probabilistic",
+    "param": 1.0
+  },
+  "service_strategies": [
+    {
+      "service": "incidentiq-api",
+      "type": "probabilistic",
+      "param": 1.0
+    },
+    {
+      "service": "incidentiq-worker",
+      "type": "probabilistic",
+      "param": 1.0
+    }
+  ]
+}

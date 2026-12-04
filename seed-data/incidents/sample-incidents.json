@@ -1,0 +1,2972 @@
+[
+  {
+    "incident_number": 1,
+    "title": "Database connection pool exhaustion on gateway (#1)",
+    "description": "Automated telemetry correlation detected latency_anomaly on gateway.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-01T19:07:00+00:00",
+    "resolved_at": "2026-11-01T19:22:00+00:00",
+    "resolution_time_minutes": 15,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-01T19:03:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-101"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-01T19:07:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "gateway",
+          "message": "Database connection pool exhaustion on gateway"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-01T19:09:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10001",
+          "duration_ms": 859,
+          "message": "Slow/error spans observed on gateway"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 2,
+    "title": "P95 latency spike (>3x baseline) in order-service after rollout (#2)",
+    "description": "Automated telemetry correlation detected deployment on order-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-02T06:14:00+00:00",
+    "resolved_at": "2026-11-02T06:34:00+00:00",
+    "resolution_time_minutes": 20,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back order-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-02T06:10:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-102"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-02T06:14:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.2.2",
+          "rollback": true,
+          "service": "order-service",
+          "message": "P95 latency spike (>3x baseline) in order-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-02T06:16:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10002",
+          "duration_ms": 878,
+          "message": "Slow/error spans observed on order-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 3,
+    "title": "5xx error spike in payment-service from downstream timeout (#3)",
+    "description": "Automated telemetry correlation detected error_spike on payment-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-02T17:21:00+00:00",
+    "resolved_at": "2026-11-02T17:46:00+00:00",
+    "resolution_time_minutes": 25,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-02T17:17:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-103"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-02T17:21:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "payment-service",
+          "message": "5xx error spike in payment-service from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-02T17:23:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10003",
+          "duration_ms": 897,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-02T17:24:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Cascading downstream dependency failure"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 4,
+    "title": "Memory pressure and OOMKill restarts on inventory-service (#4)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on inventory-service.",
+    "severity": "high",
+    "status": "closed",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-03T04:28:00+00:00",
+    "resolved_at": "2026-11-03T04:58:00+00:00",
+    "resolution_time_minutes": 30,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled inventory-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-03T04:24:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-104"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-03T04:28:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "inventory-service",
+          "message": "Memory pressure and OOMKill restarts on inventory-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-03T04:30:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10004",
+          "duration_ms": 916,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 5,
+    "title": "Redis cache miss storm degrading notification-service tail latency (#5)",
+    "description": "Automated telemetry correlation detected latency_anomaly on notification-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-03T15:35:00+00:00",
+    "resolved_at": "2026-11-03T16:10:00+00:00",
+    "resolution_time_minutes": 35,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-03T15:31:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-105"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-03T15:35:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "notification-service",
+          "message": "Redis cache miss storm degrading notification-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-03T15:37:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10005",
+          "duration_ms": 935,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 6,
+    "title": "CPU throttling saturation under peak load in user-auth-service (#6)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on user-auth-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "user-auth-service"
+    ],
+    "started_at": "2026-11-04T02:42:00+00:00",
+    "resolved_at": "2026-11-04T03:22:00+00:00",
+    "resolution_time_minutes": 40,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-04T02:38:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "user-auth-service",
+          "message": "Deploy user-auth-service release r-106"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-04T02:42:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "user-auth-service",
+          "message": "CPU throttling saturation under peak load in user-auth-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-04T02:44:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "user-auth-service",
+          "trace_id": "tr-10006",
+          "duration_ms": 954,
+          "message": "Slow/error spans observed on user-auth-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-04T02:45:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Resource saturation (CPU or memory exhaustion)"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 7,
+    "title": "Slow SQL lock contention impacting checkout-service writes (#7)",
+    "description": "Automated telemetry correlation detected anomalous_trace on checkout-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "checkout-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-04T13:49:00+00:00",
+    "resolved_at": "2026-11-04T14:34:00+00:00",
+    "resolution_time_minutes": 45,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-04T13:45:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "checkout-service",
+          "message": "Deploy checkout-service release r-107"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-04T13:49:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "checkout-service",
+          "message": "Slow SQL lock contention impacting checkout-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-04T13:51:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "checkout-service",
+          "trace_id": "tr-10007",
+          "duration_ms": 973,
+          "message": "Slow/error spans observed on checkout-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 8,
+    "title": "Upstream TLS handshake timeout affecting shipping-service (#8)",
+    "description": "Automated telemetry correlation detected dependency_failure on shipping-service.",
+    "severity": "low",
+    "status": "closed",
+    "affected_services": [
+      "shipping-service"
+    ],
+    "started_at": "2026-11-05T00:06:00+00:00",
+    "resolved_at": "2026-11-05T00:56:00+00:00",
+    "resolution_time_minutes": 50,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-05T00:02:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "shipping-service",
+          "message": "Deploy shipping-service release r-108"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-05T00:06:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "shipping-service",
+          "message": "Upstream TLS handshake timeout affecting shipping-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-05T00:08:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "shipping-service",
+          "trace_id": "tr-10008",
+          "duration_ms": 992,
+          "message": "Slow/error spans observed on shipping-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 9,
+    "title": "Database connection pool exhaustion on search-service (#9)",
+    "description": "Automated telemetry correlation detected latency_anomaly on search-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "search-service"
+    ],
+    "started_at": "2026-11-05T11:13:00+00:00",
+    "resolved_at": "2026-11-05T12:08:00+00:00",
+    "resolution_time_minutes": 55,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-05T11:09:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "search-service",
+          "message": "Deploy search-service release r-109"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-05T11:13:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "search-service",
+          "message": "Database connection pool exhaustion on search-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-05T11:15:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "search-service",
+          "trace_id": "tr-10009",
+          "duration_ms": 1011,
+          "message": "Slow/error spans observed on search-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-05T11:16:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Database saturation / connection pool exhaustion"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 10,
+    "title": "P95 latency spike (>3x baseline) in billing-service after rollout (#10)",
+    "description": "Automated telemetry correlation detected deployment on billing-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "billing-service"
+    ],
+    "started_at": "2026-11-05T22:20:00+00:00",
+    "resolved_at": "2026-11-05T23:20:00+00:00",
+    "resolution_time_minutes": 60,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back billing-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-05T22:16:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "billing-service",
+          "message": "Deploy billing-service release r-110"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-05T22:20:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.10.0",
+          "rollback": true,
+          "service": "billing-service",
+          "message": "P95 latency spike (>3x baseline) in billing-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-05T22:22:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "billing-service",
+          "trace_id": "tr-10010",
+          "duration_ms": 1030,
+          "message": "Slow/error spans observed on billing-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 11,
+    "title": "5xx error spike in gateway from downstream timeout (#11)",
+    "description": "Automated telemetry correlation detected error_spike on gateway.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-06T09:27:00+00:00",
+    "resolved_at": "2026-11-06T09:37:00+00:00",
+    "resolution_time_minutes": 10,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-06T09:23:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-111"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-06T09:27:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "gateway",
+          "message": "5xx error spike in gateway from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-06T09:29:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10011",
+          "duration_ms": 1049,
+          "message": "Slow/error spans observed on gateway"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 12,
+    "title": "Memory pressure and OOMKill restarts on order-service (#12)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on order-service.",
+    "severity": "high",
+    "status": "closed",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-06T20:34:00+00:00",
+    "resolved_at": "2026-11-06T20:49:00+00:00",
+    "resolution_time_minutes": 15,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled order-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-06T20:30:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-112"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-06T20:34:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "order-service",
+          "message": "Memory pressure and OOMKill restarts on order-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-06T20:36:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10012",
+          "duration_ms": 1068,
+          "message": "Slow/error spans observed on order-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-06T20:37:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Resource saturation (CPU or memory exhaustion)"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 13,
+    "title": "Redis cache miss storm degrading payment-service tail latency (#13)",
+    "description": "Automated telemetry correlation detected latency_anomaly on payment-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-07T07:41:00+00:00",
+    "resolved_at": "2026-11-07T08:01:00+00:00",
+    "resolution_time_minutes": 20,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-07T07:37:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-113"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-07T07:41:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "payment-service",
+          "message": "Redis cache miss storm degrading payment-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-07T07:43:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10013",
+          "duration_ms": 1087,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 14,
+    "title": "CPU throttling saturation under peak load in inventory-service (#14)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on inventory-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-07T18:48:00+00:00",
+    "resolved_at": "2026-11-07T19:13:00+00:00",
+    "resolution_time_minutes": 25,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-07T18:44:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-114"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-07T18:48:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "inventory-service",
+          "message": "CPU throttling saturation under peak load in inventory-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-07T18:50:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10014",
+          "duration_ms": 1106,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 15,
+    "title": "Slow SQL lock contention impacting notification-service writes (#15)",
+    "description": "Automated telemetry correlation detected anomalous_trace on notification-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-08T05:05:00+00:00",
+    "resolved_at": "2026-11-08T05:35:00+00:00",
+    "resolution_time_minutes": 30,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-08T05:01:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-115"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-08T05:05:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "notification-service",
+          "message": "Slow SQL lock contention impacting notification-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-08T05:07:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10015",
+          "duration_ms": 1125,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-08T05:08:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Database saturation / connection pool exhaustion"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 16,
+    "title": "Upstream TLS handshake timeout affecting user-auth-service (#16)",
+    "description": "Automated telemetry correlation detected dependency_failure on user-auth-service.",
+    "severity": "low",
+    "status": "closed",
+    "affected_services": [
+      "user-auth-service"
+    ],
+    "started_at": "2026-11-08T16:12:00+00:00",
+    "resolved_at": "2026-11-08T16:47:00+00:00",
+    "resolution_time_minutes": 35,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-08T16:08:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "user-auth-service",
+          "message": "Deploy user-auth-service release r-116"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-08T16:12:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "user-auth-service",
+          "message": "Upstream TLS handshake timeout affecting user-auth-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-08T16:14:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "user-auth-service",
+          "trace_id": "tr-10016",
+          "duration_ms": 1144,
+          "message": "Slow/error spans observed on user-auth-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 17,
+    "title": "Database connection pool exhaustion on checkout-service (#17)",
+    "description": "Automated telemetry correlation detected latency_anomaly on checkout-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "checkout-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-09T03:19:00+00:00",
+    "resolved_at": "2026-11-09T03:59:00+00:00",
+    "resolution_time_minutes": 40,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-09T03:15:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "checkout-service",
+          "message": "Deploy checkout-service release r-117"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-09T03:19:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "checkout-service",
+          "message": "Database connection pool exhaustion on checkout-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-09T03:21:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "checkout-service",
+          "trace_id": "tr-10017",
+          "duration_ms": 1163,
+          "message": "Slow/error spans observed on checkout-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 18,
+    "title": "P95 latency spike (>3x baseline) in shipping-service after rollout (#18)",
+    "description": "Automated telemetry correlation detected deployment on shipping-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "shipping-service"
+    ],
+    "started_at": "2026-11-09T14:26:00+00:00",
+    "resolved_at": "2026-11-09T15:11:00+00:00",
+    "resolution_time_minutes": 45,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back shipping-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-09T14:22:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "shipping-service",
+          "message": "Deploy shipping-service release r-118"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-09T14:26:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "version": "v2.6.3",
+          "rollback": true,
+          "service": "shipping-service",
+          "message": "P95 latency spike (>3x baseline) in shipping-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-09T14:28:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "shipping-service",
+          "trace_id": "tr-10018",
+          "duration_ms": 1182,
+          "message": "Slow/error spans observed on shipping-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-09T14:29:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Deployment-induced regression"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 19,
+    "title": "5xx error spike in search-service from downstream timeout (#19)",
+    "description": "Automated telemetry correlation detected error_spike on search-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "search-service"
+    ],
+    "started_at": "2026-11-10T01:33:00+00:00",
+    "resolved_at": "2026-11-10T02:23:00+00:00",
+    "resolution_time_minutes": 50,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-10T01:29:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "search-service",
+          "message": "Deploy search-service release r-119"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-10T01:33:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "search-service",
+          "message": "5xx error spike in search-service from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-10T01:35:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "search-service",
+          "trace_id": "tr-10019",
+          "duration_ms": 1201,
+          "message": "Slow/error spans observed on search-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 20,
+    "title": "Memory pressure and OOMKill restarts on billing-service (#20)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on billing-service.",
+    "severity": "high",
+    "status": "closed",
+    "affected_services": [
+      "billing-service"
+    ],
+    "started_at": "2026-11-10T12:40:00+00:00",
+    "resolved_at": "2026-11-10T13:35:00+00:00",
+    "resolution_time_minutes": 55,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled billing-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-10T12:36:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "billing-service",
+          "message": "Deploy billing-service release r-120"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-10T12:40:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "billing-service",
+          "message": "Memory pressure and OOMKill restarts on billing-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-10T12:42:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "billing-service",
+          "trace_id": "tr-10020",
+          "duration_ms": 1220,
+          "message": "Slow/error spans observed on billing-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 21,
+    "title": "Redis cache miss storm degrading gateway tail latency (#21)",
+    "description": "Automated telemetry correlation detected latency_anomaly on gateway.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-10T23:47:00+00:00",
+    "resolved_at": "2026-11-11T00:47:00+00:00",
+    "resolution_time_minutes": 60,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-10T23:43:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-121"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-10T23:47:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "gateway",
+          "message": "Redis cache miss storm degrading gateway tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-10T23:49:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10021",
+          "duration_ms": 1239,
+          "message": "Slow/error spans observed on gateway"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-10T23:50:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Cache degradation / Redis miss storm"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 22,
+    "title": "CPU throttling saturation under peak load in order-service (#22)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on order-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-11T10:04:00+00:00",
+    "resolved_at": "2026-11-11T10:14:00+00:00",
+    "resolution_time_minutes": 10,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-11T10:00:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-122"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-11T10:04:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "order-service",
+          "message": "CPU throttling saturation under peak load in order-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-11T10:06:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10022",
+          "duration_ms": 1258,
+          "message": "Slow/error spans observed on order-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 23,
+    "title": "Slow SQL lock contention impacting payment-service writes (#23)",
+    "description": "Automated telemetry correlation detected anomalous_trace on payment-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-11T21:11:00+00:00",
+    "resolved_at": "2026-11-11T21:26:00+00:00",
+    "resolution_time_minutes": 15,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-11T21:07:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-123"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-11T21:11:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "payment-service",
+          "message": "Slow SQL lock contention impacting payment-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-11T21:13:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10023",
+          "duration_ms": 1277,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 24,
+    "title": "Upstream TLS handshake timeout affecting inventory-service (#24)",
+    "description": "Automated telemetry correlation detected dependency_failure on inventory-service.",
+    "severity": "low",
+    "status": "closed",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-12T08:18:00+00:00",
+    "resolved_at": "2026-11-12T08:38:00+00:00",
+    "resolution_time_minutes": 20,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-12T08:14:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-124"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-12T08:18:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "inventory-service",
+          "message": "Upstream TLS handshake timeout affecting inventory-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-12T08:20:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10024",
+          "duration_ms": 1296,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-12T08:21:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Transient infrastructure or network instability"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 25,
+    "title": "Database connection pool exhaustion on notification-service (#25)",
+    "description": "Automated telemetry correlation detected latency_anomaly on notification-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-12T19:25:00+00:00",
+    "resolved_at": "2026-11-12T19:50:00+00:00",
+    "resolution_time_minutes": 25,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-12T19:21:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-125"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-12T19:25:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "notification-service",
+          "message": "Database connection pool exhaustion on notification-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-12T19:27:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10025",
+          "duration_ms": 1315,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 26,
+    "title": "P95 latency spike (>3x baseline) in user-auth-service after rollout (#26)",
+    "description": "Automated telemetry correlation detected deployment on user-auth-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "user-auth-service"
+    ],
+    "started_at": "2026-11-13T06:32:00+00:00",
+    "resolved_at": "2026-11-13T07:02:00+00:00",
+    "resolution_time_minutes": 30,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back user-auth-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-13T06:28:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "user-auth-service",
+          "message": "Deploy user-auth-service release r-126"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-13T06:32:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.2.1",
+          "rollback": true,
+          "service": "user-auth-service",
+          "message": "P95 latency spike (>3x baseline) in user-auth-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-13T06:34:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "user-auth-service",
+          "trace_id": "tr-10026",
+          "duration_ms": 1334,
+          "message": "Slow/error spans observed on user-auth-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 27,
+    "title": "5xx error spike in checkout-service from downstream timeout (#27)",
+    "description": "Automated telemetry correlation detected error_spike on checkout-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "checkout-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-13T17:39:00+00:00",
+    "resolved_at": "2026-11-13T18:14:00+00:00",
+    "resolution_time_minutes": 35,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-13T17:35:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "checkout-service",
+          "message": "Deploy checkout-service release r-127"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-13T17:39:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "checkout-service",
+          "message": "5xx error spike in checkout-service from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-13T17:41:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "checkout-service",
+          "trace_id": "tr-10027",
+          "duration_ms": 1353,
+          "message": "Slow/error spans observed on checkout-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-13T17:42:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Cascading downstream dependency failure"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 28,
+    "title": "Memory pressure and OOMKill restarts on shipping-service (#28)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on shipping-service.",
+    "severity": "high",
+    "status": "closed",
+    "affected_services": [
+      "shipping-service"
+    ],
+    "started_at": "2026-11-14T04:46:00+00:00",
+    "resolved_at": "2026-11-14T05:26:00+00:00",
+    "resolution_time_minutes": 40,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled shipping-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-14T04:42:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "shipping-service",
+          "message": "Deploy shipping-service release r-128"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-14T04:46:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "shipping-service",
+          "message": "Memory pressure and OOMKill restarts on shipping-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-14T04:48:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "shipping-service",
+          "trace_id": "tr-10028",
+          "duration_ms": 1372,
+          "message": "Slow/error spans observed on shipping-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 29,
+    "title": "Redis cache miss storm degrading search-service tail latency (#29)",
+    "description": "Automated telemetry correlation detected latency_anomaly on search-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "search-service"
+    ],
+    "started_at": "2026-11-14T15:03:00+00:00",
+    "resolved_at": "2026-11-14T15:48:00+00:00",
+    "resolution_time_minutes": 45,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-14T14:59:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "search-service",
+          "message": "Deploy search-service release r-129"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-14T15:03:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "search-service",
+          "message": "Redis cache miss storm degrading search-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-14T15:05:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "search-service",
+          "trace_id": "tr-10029",
+          "duration_ms": 1391,
+          "message": "Slow/error spans observed on search-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 30,
+    "title": "CPU throttling saturation under peak load in billing-service (#30)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on billing-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "billing-service"
+    ],
+    "started_at": "2026-11-15T02:10:00+00:00",
+    "resolved_at": "2026-11-15T03:00:00+00:00",
+    "resolution_time_minutes": 50,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-15T02:06:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "billing-service",
+          "message": "Deploy billing-service release r-130"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-15T02:10:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "billing-service",
+          "message": "CPU throttling saturation under peak load in billing-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-15T02:12:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "billing-service",
+          "trace_id": "tr-10030",
+          "duration_ms": 1410,
+          "message": "Slow/error spans observed on billing-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-15T02:13:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Resource saturation (CPU or memory exhaustion)"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 31,
+    "title": "Slow SQL lock contention impacting gateway writes (#31)",
+    "description": "Automated telemetry correlation detected anomalous_trace on gateway.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-15T13:17:00+00:00",
+    "resolved_at": "2026-11-15T14:12:00+00:00",
+    "resolution_time_minutes": 55,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-15T13:13:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-131"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-15T13:17:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "gateway",
+          "message": "Slow SQL lock contention impacting gateway writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-15T13:19:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10031",
+          "duration_ms": 1429,
+          "message": "Slow/error spans observed on gateway"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 32,
+    "title": "Upstream TLS handshake timeout affecting order-service (#32)",
+    "description": "Automated telemetry correlation detected dependency_failure on order-service.",
+    "severity": "low",
+    "status": "closed",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-16T00:24:00+00:00",
+    "resolved_at": "2026-11-16T01:24:00+00:00",
+    "resolution_time_minutes": 60,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-16T00:20:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-132"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-16T00:24:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "order-service",
+          "message": "Upstream TLS handshake timeout affecting order-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-16T00:26:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10032",
+          "duration_ms": 1448,
+          "message": "Slow/error spans observed on order-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 33,
+    "title": "Database connection pool exhaustion on payment-service (#33)",
+    "description": "Automated telemetry correlation detected latency_anomaly on payment-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-16T11:31:00+00:00",
+    "resolved_at": "2026-11-16T11:41:00+00:00",
+    "resolution_time_minutes": 10,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-16T11:27:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-133"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-16T11:31:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "payment-service",
+          "message": "Database connection pool exhaustion on payment-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-16T11:33:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10033",
+          "duration_ms": 1467,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-16T11:34:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Database saturation / connection pool exhaustion"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 34,
+    "title": "P95 latency spike (>3x baseline) in inventory-service after rollout (#34)",
+    "description": "Automated telemetry correlation detected deployment on inventory-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-16T22:38:00+00:00",
+    "resolved_at": "2026-11-16T22:53:00+00:00",
+    "resolution_time_minutes": 15,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back inventory-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-16T22:34:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-134"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-16T22:38:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.10.4",
+          "rollback": true,
+          "service": "inventory-service",
+          "message": "P95 latency spike (>3x baseline) in inventory-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-16T22:40:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10034",
+          "duration_ms": 1486,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 35,
+    "title": "5xx error spike in notification-service from downstream timeout (#35)",
+    "description": "Automated telemetry correlation detected error_spike on notification-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-17T09:45:00+00:00",
+    "resolved_at": "2026-11-17T10:05:00+00:00",
+    "resolution_time_minutes": 20,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-17T09:41:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-135"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-17T09:45:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "notification-service",
+          "message": "5xx error spike in notification-service from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-17T09:47:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10035",
+          "duration_ms": 1505,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 36,
+    "title": "Memory pressure and OOMKill restarts on user-auth-service (#36)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on user-auth-service.",
+    "severity": "critical",
+    "status": "closed",
+    "affected_services": [
+      "user-auth-service"
+    ],
+    "started_at": "2026-11-17T20:02:00+00:00",
+    "resolved_at": "2026-11-17T20:27:00+00:00",
+    "resolution_time_minutes": 25,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled user-auth-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-17T19:58:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "user-auth-service",
+          "message": "Deploy user-auth-service release r-136"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-17T20:02:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "user-auth-service",
+          "message": "Memory pressure and OOMKill restarts on user-auth-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-17T20:04:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "user-auth-service",
+          "trace_id": "tr-10036",
+          "duration_ms": 1524,
+          "message": "Slow/error spans observed on user-auth-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-17T20:05:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Resource saturation (CPU or memory exhaustion)"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 37,
+    "title": "Redis cache miss storm degrading checkout-service tail latency (#37)",
+    "description": "Automated telemetry correlation detected latency_anomaly on checkout-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "checkout-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-18T07:09:00+00:00",
+    "resolved_at": "2026-11-18T07:39:00+00:00",
+    "resolution_time_minutes": 30,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-18T07:05:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "checkout-service",
+          "message": "Deploy checkout-service release r-137"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-18T07:09:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "checkout-service",
+          "message": "Redis cache miss storm degrading checkout-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-18T07:11:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "checkout-service",
+          "trace_id": "tr-10037",
+          "duration_ms": 1543,
+          "message": "Slow/error spans observed on checkout-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 38,
+    "title": "CPU throttling saturation under peak load in shipping-service (#38)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on shipping-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "shipping-service"
+    ],
+    "started_at": "2026-11-18T18:16:00+00:00",
+    "resolved_at": "2026-11-18T18:51:00+00:00",
+    "resolution_time_minutes": 35,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-18T18:12:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "shipping-service",
+          "message": "Deploy shipping-service release r-138"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-18T18:16:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "shipping-service",
+          "message": "CPU throttling saturation under peak load in shipping-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-18T18:18:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "shipping-service",
+          "trace_id": "tr-10038",
+          "duration_ms": 1562,
+          "message": "Slow/error spans observed on shipping-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 39,
+    "title": "Slow SQL lock contention impacting search-service writes (#39)",
+    "description": "Automated telemetry correlation detected anomalous_trace on search-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "search-service"
+    ],
+    "started_at": "2026-11-19T05:23:00+00:00",
+    "resolved_at": "2026-11-19T06:03:00+00:00",
+    "resolution_time_minutes": 40,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-19T05:19:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "search-service",
+          "message": "Deploy search-service release r-139"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-19T05:23:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "search-service",
+          "message": "Slow SQL lock contention impacting search-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-19T05:25:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "search-service",
+          "trace_id": "tr-10039",
+          "duration_ms": 1581,
+          "message": "Slow/error spans observed on search-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-19T05:26:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Database saturation / connection pool exhaustion"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 40,
+    "title": "Upstream TLS handshake timeout affecting billing-service (#40)",
+    "description": "Automated telemetry correlation detected dependency_failure on billing-service.",
+    "severity": "low",
+    "status": "closed",
+    "affected_services": [
+      "billing-service"
+    ],
+    "started_at": "2026-11-19T16:30:00+00:00",
+    "resolved_at": "2026-11-19T17:15:00+00:00",
+    "resolution_time_minutes": 45,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-19T16:26:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "billing-service",
+          "message": "Deploy billing-service release r-140"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-19T16:30:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "billing-service",
+          "message": "Upstream TLS handshake timeout affecting billing-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-19T16:32:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "billing-service",
+          "trace_id": "tr-10040",
+          "duration_ms": 1600,
+          "message": "Slow/error spans observed on billing-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 41,
+    "title": "Database connection pool exhaustion on gateway (#41)",
+    "description": "Automated telemetry correlation detected latency_anomaly on gateway.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-20T03:37:00+00:00",
+    "resolved_at": "2026-11-20T04:27:00+00:00",
+    "resolution_time_minutes": 50,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-20T03:33:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-141"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-20T03:37:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "gateway",
+          "message": "Database connection pool exhaustion on gateway"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-20T03:39:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10041",
+          "duration_ms": 1619,
+          "message": "Slow/error spans observed on gateway"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 42,
+    "title": "P95 latency spike (>3x baseline) in order-service after rollout (#42)",
+    "description": "Automated telemetry correlation detected deployment on order-service.",
+    "severity": "high",
+    "status": "resolved",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-20T14:44:00+00:00",
+    "resolved_at": "2026-11-20T15:39:00+00:00",
+    "resolution_time_minutes": 55,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back order-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-20T14:40:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-142"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-20T14:44:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.6.2",
+          "rollback": true,
+          "service": "order-service",
+          "message": "P95 latency spike (>3x baseline) in order-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-20T14:46:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10042",
+          "duration_ms": 1638,
+          "message": "Slow/error spans observed on order-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-20T14:47:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Deployment-induced regression"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 43,
+    "title": "5xx error spike in payment-service from downstream timeout (#43)",
+    "description": "Automated telemetry correlation detected error_spike on payment-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-21T01:01:00+00:00",
+    "resolved_at": "2026-11-21T02:01:00+00:00",
+    "resolution_time_minutes": 60,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-21T00:57:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-143"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-21T01:01:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "payment-service",
+          "message": "5xx error spike in payment-service from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-21T01:03:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10043",
+          "duration_ms": 1657,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 44,
+    "title": "Memory pressure and OOMKill restarts on inventory-service (#44)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on inventory-service.",
+    "severity": "high",
+    "status": "closed",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-21T12:08:00+00:00",
+    "resolved_at": "2026-11-21T12:18:00+00:00",
+    "resolution_time_minutes": 10,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled inventory-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-21T12:04:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-144"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-21T12:08:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "inventory-service",
+          "message": "Memory pressure and OOMKill restarts on inventory-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-21T12:10:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10044",
+          "duration_ms": 1676,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 45,
+    "title": "Redis cache miss storm degrading notification-service tail latency (#45)",
+    "description": "Automated telemetry correlation detected latency_anomaly on notification-service.",
+    "severity": "critical",
+    "status": "resolved",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-21T23:15:00+00:00",
+    "resolved_at": "2026-11-21T23:30:00+00:00",
+    "resolution_time_minutes": 15,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-21T23:11:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-145"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-21T23:15:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "notification-service",
+          "message": "Redis cache miss storm degrading notification-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-21T23:17:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10045",
+          "duration_ms": 1695,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-21T23:18:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Cache degradation / Redis miss storm"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 46,
+    "title": "CPU throttling saturation under peak load in user-auth-service (#46)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on user-auth-service.",
+    "severity": "medium",
+    "status": "resolved",
+    "affected_services": [
+      "user-auth-service"
+    ],
+    "started_at": "2026-11-22T10:22:00+00:00",
+    "resolved_at": "2026-11-22T10:42:00+00:00",
+    "resolution_time_minutes": 20,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-22T10:18:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "user-auth-service",
+          "message": "Deploy user-auth-service release r-146"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-22T10:22:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "user-auth-service",
+          "message": "CPU throttling saturation under peak load in user-auth-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-22T10:24:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "user-auth-service",
+          "trace_id": "tr-10046",
+          "duration_ms": 1714,
+          "message": "Slow/error spans observed on user-auth-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 47,
+    "title": "Slow SQL lock contention impacting checkout-service writes (#47)",
+    "description": "Automated telemetry correlation detected anomalous_trace on checkout-service.",
+    "severity": "high",
+    "status": "investigating",
+    "affected_services": [
+      "checkout-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-22T21:29:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-22T21:25:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "checkout-service",
+          "message": "Deploy checkout-service release r-147"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-22T21:29:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "checkout-service",
+          "message": "Slow SQL lock contention impacting checkout-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-22T21:31:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "checkout-service",
+          "trace_id": "tr-10047",
+          "duration_ms": 1733,
+          "message": "Slow/error spans observed on checkout-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 48,
+    "title": "Upstream TLS handshake timeout affecting shipping-service (#48)",
+    "description": "Automated telemetry correlation detected dependency_failure on shipping-service.",
+    "severity": "low",
+    "status": "investigating",
+    "affected_services": [
+      "shipping-service"
+    ],
+    "started_at": "2026-11-23T08:36:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Transient infrastructure or network instability",
+    "resolution": "Rotated ingress cert bundle and reloaded envoy proxies",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-23T08:32:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "shipping-service",
+          "message": "Deploy shipping-service release r-148"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "dependency_failure",
+        "event_time": "2026-11-23T08:36:00+00:00",
+        "severity": "low",
+        "payload": {
+          "tls_errors": 42,
+          "service": "shipping-service",
+          "message": "Upstream TLS handshake timeout affecting shipping-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-23T08:38:00+00:00",
+        "severity": "low",
+        "payload": {
+          "service": "shipping-service",
+          "trace_id": "tr-10048",
+          "duration_ms": 1752,
+          "message": "Slow/error spans observed on shipping-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-23T08:39:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Transient infrastructure or network instability"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 49,
+    "title": "Database connection pool exhaustion on search-service (#49)",
+    "description": "Automated telemetry correlation detected latency_anomaly on search-service.",
+    "severity": "high",
+    "status": "investigating",
+    "affected_services": [
+      "search-service"
+    ],
+    "started_at": "2026-11-23T19:43:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Increased pgxpool max connections and rolled back leaking error path",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-23T19:39:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "search-service",
+          "message": "Deploy search-service release r-149"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-23T19:43:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_pool": "100%",
+          "wait_ms": 1850,
+          "service": "search-service",
+          "message": "Database connection pool exhaustion on search-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-23T19:45:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "search-service",
+          "trace_id": "tr-10049",
+          "duration_ms": 1771,
+          "message": "Slow/error spans observed on search-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 50,
+    "title": "P95 latency spike (>3x baseline) in billing-service after rollout (#50)",
+    "description": "Automated telemetry correlation detected deployment on billing-service.",
+    "severity": "high",
+    "status": "open",
+    "affected_services": [
+      "billing-service"
+    ],
+    "started_at": "2026-11-24T06:00:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back billing-service deployment to previous stable tag",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-24T05:56:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "billing-service",
+          "message": "Deploy billing-service release r-150"
+        }
+      },
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-24T06:00:00+00:00",
+        "severity": "high",
+        "payload": {
+          "version": "v2.2.0",
+          "rollback": true,
+          "service": "billing-service",
+          "message": "P95 latency spike (>3x baseline) in billing-service after rollout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-24T06:02:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "billing-service",
+          "trace_id": "tr-10050",
+          "duration_ms": 1790,
+          "message": "Slow/error spans observed on billing-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 51,
+    "title": "5xx error spike in gateway from downstream timeout (#51)",
+    "description": "Automated telemetry correlation detected error_spike on gateway.",
+    "severity": "critical",
+    "status": "open",
+    "affected_services": [
+      "gateway"
+    ],
+    "started_at": "2026-11-24T17:07:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and tightened upstream timeout budget",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-24T17:03:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "gateway",
+          "message": "Deploy gateway release r-151"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "error_spike",
+        "event_time": "2026-11-24T17:07:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "http_status": 503,
+          "error_rate": 0.14,
+          "service": "gateway",
+          "message": "5xx error spike in gateway from downstream timeout"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-24T17:09:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "gateway",
+          "trace_id": "tr-10051",
+          "duration_ms": 1809,
+          "message": "Slow/error spans observed on gateway"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-24T17:10:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Cascading downstream dependency failure"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 52,
+    "title": "Memory pressure and OOMKill restarts on order-service (#52)",
+    "description": "Automated telemetry correlation detected resource_saturation_memory on order-service.",
+    "severity": "high",
+    "status": "open",
+    "affected_services": [
+      "order-service",
+      "gateway"
+    ],
+    "started_at": "2026-11-25T04:14:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Scaled order-service replicas horizontally and patched buffer leak",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-25T04:10:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "order-service",
+          "message": "Deploy order-service release r-152"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_memory",
+        "event_time": "2026-11-25T04:14:00+00:00",
+        "severity": "high",
+        "payload": {
+          "memory_pct": 95.4,
+          "oom_kills": 4,
+          "service": "order-service",
+          "message": "Memory pressure and OOMKill restarts on order-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-25T04:16:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "order-service",
+          "trace_id": "tr-10052",
+          "duration_ms": 1828,
+          "message": "Slow/error spans observed on order-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 53,
+    "title": "Redis cache miss storm degrading payment-service tail latency (#53)",
+    "description": "Automated telemetry correlation detected latency_anomaly on payment-service.",
+    "severity": "medium",
+    "status": "open",
+    "affected_services": [
+      "payment-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-25T15:21:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Enforced key TTLs and warmed hot cache shards",
+    "events": [
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-25T15:17:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "payment-service",
+          "message": "Deploy payment-service release r-153"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "latency_anomaly",
+        "event_time": "2026-11-25T15:21:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "redis_evictions": 18200,
+          "cache_hit_pct": 21.0,
+          "service": "payment-service",
+          "message": "Redis cache miss storm degrading payment-service tail latency"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-25T15:23:00+00:00",
+        "severity": "medium",
+        "payload": {
+          "service": "payment-service",
+          "trace_id": "tr-10053",
+          "duration_ms": 1847,
+          "message": "Slow/error spans observed on payment-service"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 54,
+    "title": "CPU throttling saturation under peak load in inventory-service (#54)",
+    "description": "Automated telemetry correlation detected resource_saturation_cpu on inventory-service.",
+    "severity": "critical",
+    "status": "open",
+    "affected_services": [
+      "inventory-service",
+      "order-service"
+    ],
+    "started_at": "2026-11-26T02:28:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Resource saturation (CPU or memory exhaustion)",
+    "resolution": "Raised CPU quota and enabled HPA autoscaling",
+    "events": [
+      {
+        "source": "deployments",
+        "event_type": "deployment",
+        "event_time": "2026-11-26T02:24:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "inventory-service",
+          "message": "Deploy inventory-service release r-154"
+        }
+      },
+      {
+        "source": "metrics",
+        "event_type": "resource_saturation_cpu",
+        "event_time": "2026-11-26T02:28:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "cpu_pct": 93.2,
+          "service": "inventory-service",
+          "message": "CPU throttling saturation under peak load in inventory-service"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-26T02:30:00+00:00",
+        "severity": "critical",
+        "payload": {
+          "service": "inventory-service",
+          "trace_id": "tr-10054",
+          "duration_ms": 1866,
+          "message": "Slow/error spans observed on inventory-service"
+        }
+      },
+      {
+        "source": "knowledge_base",
+        "event_type": "runbook_match",
+        "event_time": "2026-11-26T02:31:00+00:00",
+        "severity": "info",
+        "payload": {
+          "message": "Matched runbook for Resource saturation (CPU or memory exhaustion)"
+        }
+      }
+    ]
+  },
+  {
+    "incident_number": 55,
+    "title": "Slow SQL lock contention impacting notification-service writes (#55)",
+    "description": "Automated telemetry correlation detected anomalous_trace on notification-service.",
+    "severity": "high",
+    "status": "open",
+    "affected_services": [
+      "notification-service"
+    ],
+    "started_at": "2026-11-26T13:35:00+00:00",
+    "resolved_at": null,
+    "resolution_time_minutes": null,
+    "root_cause": "Database saturation / connection pool exhaustion",
+    "resolution": "Terminated blocking migration transaction and added concurrent index",
+    "events": [
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-26T13:31:00+00:00",
+        "severity": "info",
+        "payload": {
+          "service": "notification-service",
+          "message": "Deploy notification-service release r-155"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-26T13:35:00+00:00",
+        "severity": "high",
+        "payload": {
+          "postgres_lock_wait_ms": 3200,
+          "service": "notification-service",
+          "message": "Slow SQL lock contention impacting notification-service writes"
+        }
+      },
+      {
+        "source": "traces",
+        "event_type": "anomalous_trace",
+        "event_time": "2026-11-26T13:37:00+00:00",
+        "severity": "high",
+        "payload": {
+          "service": "notification-service",
+          "trace_id": "tr-10055",
+          "duration_ms": 1885,
+          "message": "Slow/error spans observed on notification-service"
+        }
+      }
+    ]
+  }
+]

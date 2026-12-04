@@ -1,0 +1,460 @@
+openapi: "3.0.3"
+info:
+  title: IncidentIQ API
+  version: "1.0.0"
+  description: |
+    AI-Powered Incident Intelligence Platform REST API.
+    Consumes OpenTelemetry traces, Prometheus metrics, and deployment events to deliver
+    automated service discovery, dependency topology, timeline reconstruction, blast radius,
+    investigation confidence scoring, ranked hypotheses, recommendations, and reports.
+
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose API server
+
+tags:
+  - name: Health
+  - name: Services
+  - name: Topology
+  - name: Incidents
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /ready:
+    get:
+      tags: [Health]
+      summary: Readiness check (PostgreSQL and Redis)
+      responses:
+        "200":
+          description: Dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: One or more dependencies degraded
+
+  /api/v1/services:
+    get:
+      tags: [Services]
+      summary: List all auto-discovered services
+      responses:
+        "200":
+          description: Array of services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Service"
+    post:
+      tags: [Services]
+      summary: Register or upsert a discovered service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: payment-service }
+                display_name: { type: string }
+                team: { type: string }
+                tier: { type: integer }
+      responses:
+        "200":
+          description: Upserted service
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+
+  /api/v1/services/{id}:
+    get:
+      tags: [Services]
+      summary: Get service details by UUID or service name
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Service record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "404":
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/topology:
+    get:
+      tags: [Topology]
+      summary: Get directed service dependency graph
+      responses:
+        "200":
+          description: Dependency graph nodes, edges, and summary stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependencyGraph"
+
+  /api/v1/incidents:
+    get:
+      tags: [Incidents]
+      summary: List incidents with optional status and severity filters
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, investigating, resolved, closed] }
+        - name: severity
+          in: query
+          schema: { type: string, enum: [critical, high, medium, low] }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: List of incidents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Incident"
+    post:
+      tags: [Incidents]
+      summary: Create an incident and queue background investigation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIncidentRequest"
+      responses:
+        "201":
+          description: Incident created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/incidents/{id}:
+    get:
+      tags: [Incidents]
+      summary: Get incident by ID
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Incident details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          description: Incident not found
+
+  /api/v1/incidents/{id}/timeline:
+    get:
+      tags: [Incidents]
+      summary: Get reconstructed chronological incident timeline
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Ordered timeline events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TimelineEvent"
+
+  /api/v1/incidents/{id}/hypotheses:
+    get:
+      tags: [Incidents]
+      summary: Get ranked root-cause hypotheses
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Ranked hypotheses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Hypothesis"
+
+  /api/v1/incidents/{id}/confidence:
+    get:
+      tags: [Incidents]
+      summary: Get weighted investigation confidence score
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Confidence score and evidence gap breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfidenceScore"
+
+  /api/v1/incidents/{id}/blast-radius:
+    get:
+      tags: [Incidents]
+      summary: Calculate transitive blast radius across service topology
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Blast radius impact analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlastRadiusResult"
+
+  /api/v1/incidents/{id}/recommendations:
+    get:
+      tags: [Incidents]
+      summary: Get prioritized remediation recommendations
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+      responses:
+        "200":
+          description: Ranked recommendations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Recommendation"
+
+  /api/v1/incidents/{id}/report:
+    get:
+      tags: [Incidents]
+      summary: Get or generate an incident report in markdown, html, or pdf
+      parameters:
+        - $ref: "#/components/parameters/IncidentID"
+        - name: format
+          in: query
+          schema: { type: string, enum: [markdown, html, pdf], default: markdown }
+        - name: download
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Incident report payload or PDF binary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  /api/v1/evaluations/run:
+    post:
+      tags: [Evaluations]
+      summary: Execute Agentic AI precision, response accuracy, groundedness, and calibration evaluation suite
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dataset: { type: string, enum: [golden, historical], default: golden }
+                min_precision: { type: number, default: 0.80 }
+                min_response_accuracy: { type: number, default: 0.80 }
+                min_groundedness: { type: number, default: 0.90 }
+                max_hallucination_rate: { type: number, default: 0.10 }
+      responses:
+        "200":
+          description: Aggregate evaluation metrics and per-case results
+
+  /api/v1/evaluations/latest:
+    get:
+      tags: [Evaluations]
+      summary: Retrieve latest AI evaluation metrics report
+      responses:
+        "200":
+          description: Latest evaluation summary and case breakdown
+
+components:
+  parameters:
+    IncidentID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+        timestamp: { type: string, format: date-time }
+        version: { type: string, example: 1.0.0 }
+        services:
+          type: object
+          additionalProperties: { type: string }
+
+    Service:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: payment-service }
+        display_name: { type: string }
+        description: { type: string }
+        team: { type: string }
+        tier: { type: integer }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        metadata: { type: object }
+
+    CreateIncidentRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, example: Payment service P95 latency > 3x baseline }
+        description: { type: string }
+        severity: { type: string, enum: [critical, high, medium, low], default: medium }
+        affected_services:
+          type: array
+          items: { type: string }
+
+    Incident:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        incident_number: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        severity: { type: string }
+        status: { type: string }
+        affected_services:
+          type: array
+          items: { type: string }
+        confidence: { type: number }
+        started_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+
+    TimelineEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        incident_id: { type: string, format: uuid }
+        timestamp: { type: string, format: date-time }
+        description: { type: string }
+        source: { type: string }
+        event_type: { type: string }
+        significance: { type: integer }
+
+    Hypothesis:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        incident_id: { type: string, format: uuid }
+        hypothesis: { type: string }
+        confidence: { type: number }
+        evidence:
+          type: array
+          items: { type: string }
+        reasoning: { type: string }
+        rank: { type: integer }
+
+    Recommendation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        incident_id: { type: string, format: uuid }
+        recommendation: { type: string }
+        reasoning: { type: string }
+        confidence: { type: number }
+        risk: { type: string }
+        priority: { type: integer }
+        action_type: { type: string }
+
+    Report:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        incident_id: { type: string, format: uuid }
+        report_type: { type: string }
+        format: { type: string }
+        content: { type: string }
+        created_at: { type: string, format: date-time }
+
+    DependencyGraph:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Service"
+        edges:
+          type: array
+          items:
+            type: object
+        stats:
+          type: object
+          properties:
+            total_services: { type: integer }
+            total_dependencies: { type: integer }
+
+    BlastRadiusResult:
+      type: object
+      properties:
+        incident_id: { type: string, format: uuid }
+        origin_services:
+          type: array
+          items: { type: string }
+        affected_services:
+          type: array
+          items: { type: string }
+        impact_score: { type: number }
+        criticality_score: { type: number }
+        total_services: { type: integer }
+
+    ConfidenceScore:
+      type: object
+      properties:
+        overall: { type: number, example: 85.0 }
+        breakdown:
+          type: object
+          additionalProperties: { type: number }
+        evidence_gaps:
+          type: array
+          items: { type: string }
+
+    ErrorResponse:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: string }

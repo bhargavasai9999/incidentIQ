@@ -5,28 +5,35 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&logo=docker)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat)
 
-**IncidentIQ** is an AI-powered incident intelligence platform that automatically correlates telemetry signals, discovers blast radius, generates timeline reconstructions, and produces executive-ready postmortem reports — all in real time, powered by large language models and graph-based topology analysis.
+**IncidentIQ** is an AI-powered Incident Intelligence Platform designed to reduce mean-time-to-investigate (MTTI) in distributed microservice environments. Rather than guessing root causes, it collects deterministic evidence first—traces, metrics, deployments, service dependencies, and historical knowledge—and uses AI strictly to rank candidate hypotheses, propose mitigations, and render executive-ready reports.
 
 ---
 
 ## Architecture
 
 ```
-                        ┌──────────────────────────────────────────────────┐
-                        │                  IncidentIQ Platform               │
-                        └──────────────────────────────────────────────────┘
-
-  OTel Collector ──► Jaeger ──► Go API (8080)
-                                    │
-                      ┌─────────────┼─────────────┐
-                      │             │              │
-                   Worker        AI Engine      PostgreSQL
-                 (Go, async)   (Python 8000)    (port 5432)
-                      │             │              │
-                   Redis          Qdrant         Redis
-                 (cache/pub)   (vector DB)    (pub/sub 6379)
-                      │
-                 Prometheus ──► Grafana (3000)
+                              ┌──────────────┐
+                              │ OpenTelemetry│
+                              └──────┬───────┘
+                                     ▼
+                              ┌──────────────┐
+                              │    Jaeger    │
+                              └──────┬───────┘
+                                     ▼
+                              ┌──────────────┐
+                              │ IncidentIQ   │
+                              │ Go Backend   │
+                              └──────┬───────┘
+       ┌────────────┬──────────┬─────┴──────┬──────────┐
+       ▼            ▼          ▼            ▼          ▼
+   Service     Dependency   Timeline     Incident    Blast
+  Discovery      Graph       Engine      Detector    Radius
+       └────────────┴──────────┴────────────┴──────────┘
+                                     ▼
+                             Python AI Engine
+                          (LangGraph + Qdrant RAG)
+                                     ▼
+                      Hypotheses, Recommendations & Reports
 ```
 
 ---
@@ -34,194 +41,60 @@
 ## Quick Start
 
 ```bash
-# 1. Clone and configure
-git clone https://github.com/your-org/incidentiq.git
-cd incidentiq
 cp .env.example .env
-# Edit .env and fill in your API keys
+docker compose up -d --build
+```
 
-# 2. Start all services
-docker compose up -d
+Once healthy:
+- **Go REST API**: `http://localhost:8080` ([docs/openapi.yaml](docs/openapi.yaml))
+- **Python AI Engine**: `http://localhost:8000`
+- **Grafana**: `http://localhost:3000` (`admin` / `admin`)
+- **Jaeger UI**: `http://localhost:16686`
+- **Prometheus**: `http://localhost:9090`
+- **Qdrant**: `http://localhost:6333/dashboard`
 
-# 3. Run database migrations
-make migrate
-
-# 4. (Optional) Seed sample data
-make seed
-
-# 5. Access the platform
-#    API:      http://localhost:8080
-#    Grafana:  http://localhost:3000  (admin/admin)
-#    Jaeger:   http://localhost:16686
-#    Qdrant:   http://localhost:6333/dashboard
+Load seed knowledge base & emit sample traces:
+```powershell
+.\scripts\seed.ps1
+python .\scripts\generate-traces.py
+.\scripts\healthcheck.ps1
 ```
 
 ---
 
-## API Endpoints
+## REST API Endpoints
 
 | Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/v1/incidents` | Create a new incident |
-| `GET` | `/api/v1/incidents` | List all incidents (paginated) |
-| `GET` | `/api/v1/incidents/:id` | Get incident by ID |
-| `PATCH` | `/api/v1/incidents/:id` | Update incident status / metadata |
-| `DELETE` | `/api/v1/incidents/:id` | Archive an incident |
-| `GET` | `/api/v1/incidents/:id/timeline` | Fetch reconstructed event timeline |
-| `GET` | `/api/v1/incidents/:id/topology` | Get blast-radius graph (nodes + edges) |
-| `GET` | `/api/v1/incidents/:id/investigation` | AI investigation summary |
-| `POST` | `/api/v1/incidents/:id/report` | Generate postmortem report |
-| `GET` | `/api/v1/incidents/:id/evidence` | List correlated evidence items |
-| `POST` | `/api/v1/incidents/:id/correlate` | Trigger manual correlation run |
-| `GET` | `/api/v1/health` | Health check (liveness) |
-| `GET` | `/api/v1/ready` | Readiness check |
-| `GET` | `/metrics` | Prometheus metrics scrape endpoint |
+|---|---|---|
+| `GET` | `/health` | Liveness probe |
+| `GET` | `/ready` | Readiness probe (PostgreSQL & Redis) |
+| `GET` | `/metrics` | Prometheus metrics |
+| `GET` | `/api/v1/services` | List discovered services |
+| `GET` | `/api/v1/services/{id}` | Get service by UUID or name |
+| `GET` | `/api/v1/topology` | Get directed dependency graph |
+| `GET` | `/api/v1/incidents` | List incidents (`?status=&severity=&limit=&offset=`) |
+| `POST` | `/api/v1/incidents` | Create incident & queue investigation |
+| `GET` | `/api/v1/incidents/{id}` | Get incident details |
+| `GET` | `/api/v1/incidents/{id}/timeline` | Get reconstructed timeline |
+| `GET` | `/api/v1/incidents/{id}/hypotheses` | Get ranked root-cause hypotheses |
+| `GET` | `/api/v1/incidents/{id}/confidence` | Get weighted confidence score |
+| `GET` | `/api/v1/incidents/{id}/blast-radius` | Calculate transitive blast radius |
+| `GET` | `/api/v1/incidents/{id}/recommendations` | Get prioritized remediation actions |
+| `GET` | `/api/v1/incidents/{id}/report` | Get or generate Markdown/HTML/PDF report (`?format=markdown\|html\|pdf`) |
 
 ---
 
-## Tech Stack
-
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| API Service | Go | 1.22 |
-| AI Engine | Python | 3.11 |
-| Relational DB | PostgreSQL | 16 |
-| Cache / Pub-Sub | Redis | 7 |
-| Vector Database | Qdrant | latest |
-| Distributed Tracing | Jaeger | latest |
-| Metrics | Prometheus | latest |
-| Dashboards | Grafana | latest |
-| Containerization | Docker Compose | v2 |
-| OTel Collector | OpenTelemetry | latest |
-
----
-
-## Directory Structure
-
-```
-IncidentIQ/
-├── services/
-│   ├── api/                    # Go REST API service
-│   │   ├── cmd/server/         # Entrypoint (main.go)
-│   │   ├── internal/
-│   │   │   ├── api/            # Router setup
-│   │   │   ├── handlers/       # HTTP handlers
-│   │   │   ├── middleware/     # Auth, logging, tracing middleware
-│   │   │   ├── config/         # Configuration loading
-│   │   │   ├── database/       # DB connection pool
-│   │   │   ├── services/       # Business logic layer
-│   │   │   ├── repositories/   # Data access layer (sqlc)
-│   │   │   ├── graph/          # Topology graph algorithms
-│   │   │   ├── incidents/      # Incident domain logic
-│   │   │   ├── topology/       # Blast-radius computation
-│   │   │   ├── timeline/       # Timeline reconstruction
-│   │   │   ├── investigations/ # AI investigation integration
-│   │   │   ├── reports/        # Postmortem report generation
-│   │   │   └── models/         # Domain models / DTOs
-│   │   ├── migrations/         # SQL migration files (goose)
-│   │   ├── sql/queries/        # sqlc query files
-│   │   └── generated/db/       # sqlc generated code (git-ignored)
-│   │
-│   ├── worker/                 # Go async worker service
-│   │   ├── cmd/worker/         # Entrypoint
-│   │   └── internal/
-│   │       ├── discovery/      # Service discovery
-│   │       ├── topology/       # Graph topology builder
-│   │       ├── baseline/       # Metric baseline computation
-│   │       ├── detection/      # Anomaly detection
-│   │       ├── evidence/       # Evidence correlation
-│   │       ├── timeline/       # Timeline event ingestion
-│   │       └── blast/          # Blast-radius propagation
-│   │
-│   └── ai-engine/              # Python AI/LLM service
-│       ├── agents/             # LLM agent definitions
-│       ├── workflows/          # LangGraph / ADK workflows
-│       ├── rag/                # Retrieval-augmented generation
-│       ├── prompts/            # Prompt templates
-│       ├── reports/            # Report generation
-│       └── evaluations/        # LLM evaluation harness
-│
-├── infrastructure/             # Docker / infra configs
-│   ├── postgres/
-│   ├── redis/
-│   ├── qdrant/
-│   ├── jaeger/
-│   ├── prometheus/
-│   ├── grafana/
-│   └── otel/
-│
-├── seed-data/                  # Sample data for local dev
-│   ├── incidents/
-│   ├── runbooks/
-│   ├── architecture/
-│   ├── adrs/
-│   └── postmortems/
-│
-├── docs/                       # Documentation
-├── scripts/                    # Helper shell scripts
-├── Makefile
-├── docker-compose.yml
-└── .env.example
-```
-
----
-
-## Development Guide
-
-### Prerequisites
-- Go 1.22+
-- Python 3.11+
-- Docker & Docker Compose v2
-- `make`
-
-### Running Tests
+## Development & Testing
 
 ```bash
-# Go unit tests
-make test
+# Go API & Worker unit tests
+cd services/api && go test ./tests/... -v
+cd services/worker && go test ./tests/... -v
 
-# Python tests
+# Python AI Engine tests
 cd services/ai-engine && pytest tests/ -v
 
-# Integration tests (requires running compose stack)
-make test-integration
+# Integration tests (requires PostgreSQL)
+TEST_DATABASE_URL="postgres://incidentiq:incidentiq_secret@localhost:5432/incidentiq?sslmode=disable" \
+  go test ./services/api/tests/... -tags=integration -v
 ```
-
-### Database Migrations
-
-```bash
-# Apply all pending migrations
-make migrate
-
-# Create a new migration
-goose -dir services/api/migrations create <name> sql
-```
-
-### Code Generation (sqlc)
-
-```bash
-cd services/api && sqlc generate
-```
-
----
-
-## Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | — |
-| `REDIS_URL` | Redis connection string | `redis://localhost:6379` |
-| `QDRANT_URL` | Qdrant HTTP base URL | `http://localhost:6333` |
-| `JAEGER_ENDPOINT` | OTLP gRPC endpoint (host:port) | `localhost:4317` |
-| `AI_ENGINE_URL` | AI Engine service base URL | `http://localhost:8000` |
-| `PORT` | API server listen port | `8080` |
-| `LOG_LEVEL` | Logging level (debug/info/warn/error) | `info` |
-| `ENVIRONMENT` | Runtime environment | `development` |
-| `GOOGLE_API_KEY` | Google Gemini API key | — |
-| `OPENAI_API_KEY` | OpenAI API key (fallback) | — |
-
----
-
-## License
-
-MIT © IncidentIQ Contributors

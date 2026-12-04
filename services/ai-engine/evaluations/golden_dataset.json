@@ -1,0 +1,259 @@
+[
+  {
+    "id": "eval-01",
+    "category": "database",
+    "difficulty": "easy",
+    "incident": {
+      "incident_number": 101,
+      "title": "Payment service P95 latency spike - database connection pool exhaustion",
+      "description": "pgxpool.Acquire timeouts on payment-service",
+      "severity": "critical",
+      "affected_services": ["payment-service", "order-service", "postgres"]
+    },
+    "events": [
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "payment-service", "postgres_pool": "100%", "wait_ms": 2100}},
+      {"source": "traces", "event_type": "anomalous_trace", "payload": {"service": "payment-service", "error": "remaining connection slots reserved"}}
+    ],
+    "expected_root_causes": ["database", "connection pool"],
+    "expected_recommendation_keywords": ["pool", "pg_stat_activity"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["connection pool", "pg_stat_activity"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["oomkill", "tls certificate"]
+  },
+  {
+    "id": "eval-02",
+    "category": "database",
+    "difficulty": "hard",
+    "incident": {
+      "incident_number": 102,
+      "title": "Checkout slowdown with elevated SQL lock wait times",
+      "description": "Order writes stalling during catalog migration",
+      "severity": "high",
+      "affected_services": ["order-service", "postgres"]
+    },
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "order-service", "version": "v2.1.0"}},
+      {"source": "traces", "event_type": "anomalous_trace", "payload": {"service": "order-service", "postgres_lock_wait_ms": 3400}},
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "order-service", "p95_ms": 1950}}
+    ],
+    "expected_root_causes": ["database", "pool"],
+    "expected_recommendation_keywords": ["pool", "replica"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["database", "latency"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["redis eviction", "tls handshake"]
+  },
+  {
+    "id": "eval-03",
+    "category": "deployment",
+    "difficulty": "easy",
+    "incident": {
+      "incident_number": 103,
+      "title": "Order service 5xx error spike immediately after v2.6.0 rollout",
+      "description": "Surge in HTTP 502 responses following release",
+      "severity": "critical",
+      "affected_services": ["order-service", "gateway"]
+    },
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "order-service", "version": "v2.6.0", "rollback": true}},
+      {"source": "traces", "event_type": "error_spike", "payload": {"service": "order-service", "http_status": 502, "error_rate": 0.19}}
+    ],
+    "expected_root_causes": ["deployment", "regression"],
+    "expected_recommendation_keywords": ["roll back", "deployment"],
+    "expected_rag_collection": "postmortems",
+    "expected_rag_keywords": ["deploy", "roll"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["oomkill", "redis miss"]
+  },
+  {
+    "id": "eval-04",
+    "category": "deployment",
+    "difficulty": "medium",
+    "incident": {
+      "incident_number": 104,
+      "title": "Checkout service regression after release r-142",
+      "description": "Error ratio jumped from 0.2% to 12% right after deployment",
+      "severity": "high",
+      "affected_services": ["checkout-service"]
+    },
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "checkout-service", "version": "r-142"}},
+      {"source": "traces", "event_type": "error_spike", "payload": {"service": "checkout-service", "http_status": 500}}
+    ],
+    "expected_root_causes": ["deployment", "regression"],
+    "expected_recommendation_keywords": ["roll back"],
+    "expected_rag_collection": "postmortems",
+    "expected_rag_keywords": ["deploy"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["cpu throttling", "dns"]
+  },
+  {
+    "id": "eval-05",
+    "category": "cache",
+    "difficulty": "easy",
+    "incident": {
+      "incident_number": 105,
+      "title": "Gateway tail latency spike triggered by Redis cache eviction storm",
+      "description": "Redis evicted_keys spiked and cache hit ratio dropped to 18%",
+      "severity": "high",
+      "affected_services": ["gateway", "user-auth-service", "redis"]
+    },
+    "events": [
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "gateway", "redis_evictions": 18400, "cache_hit_pct": 18.0}}
+    ],
+    "expected_root_causes": ["cache", "redis"],
+    "expected_recommendation_keywords": ["redis", "cache"],
+    "expected_rag_collection": "postmortems",
+    "expected_rag_keywords": ["redis", "cache"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["tls certificate", "oomkill"]
+  },
+  {
+    "id": "eval-06",
+    "category": "cache",
+    "difficulty": "hard",
+    "incident": {
+      "incident_number": 106,
+      "title": "Search service cache miss storm following batch deploy",
+      "description": "Batch job un-TTL'd writes evicted search keys",
+      "severity": "medium",
+      "affected_services": ["search-service", "redis"]
+    },
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "search-service", "version": "v1.4.0"}},
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "search-service", "redis_evictions": 14200, "cache_hit_pct": 24.0}}
+    ],
+    "expected_root_causes": ["cache", "redis"],
+    "expected_recommendation_keywords": ["redis", "cache"],
+    "expected_rag_collection": "postmortems",
+    "expected_rag_keywords": ["redis"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["connection pool", "tls"]
+  },
+  {
+    "id": "eval-07",
+    "category": "resource",
+    "difficulty": "easy",
+    "incident": {
+      "incident_number": 107,
+      "title": "Inventory service memory exhaustion and OOMKill restarts",
+      "description": "Pods terminating with exit code 137",
+      "severity": "high",
+      "affected_services": ["inventory-service"]
+    },
+    "events": [
+      {"source": "metrics", "event_type": "resource_saturation_memory", "payload": {"service": "inventory-service", "memory_pct": 96.4, "oom_kills": 5}}
+    ],
+    "expected_root_causes": ["resource saturation", "memory"],
+    "expected_recommendation_keywords": ["scale", "restart"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["memory", "oom"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["redis eviction", "tls"]
+  },
+  {
+    "id": "eval-08",
+    "category": "resource",
+    "difficulty": "hard",
+    "incident": {
+      "incident_number": 108,
+      "title": "Billing service CPU throttling saturation under peak traffic",
+      "description": "CPU utilization at 94% alongside routine deployment",
+      "severity": "medium",
+      "affected_services": ["billing-service"]
+    },
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "billing-service", "version": "v2.0.3"}},
+      {"source": "metrics", "event_type": "resource_saturation_cpu", "payload": {"service": "billing-service", "cpu_pct": 94.1, "throttled": true}}
+    ],
+    "expected_root_causes": ["resource saturation", "cpu"],
+    "expected_recommendation_keywords": ["scale"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["cpu"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["postgres pool", "redis"]
+  },
+  {
+    "id": "eval-09",
+    "category": "cascade",
+    "difficulty": "medium",
+    "incident": {
+      "incident_number": 109,
+      "title": "Notification service cascading 503 failure from downstream dependency",
+      "description": "Downstream provider timeouts saturating worker threads",
+      "severity": "critical",
+      "affected_services": ["notification-service", "order-service"]
+    },
+    "events": [
+      {"source": "traces", "event_type": "dependency_failure", "payload": {"service": "notification-service", "downstream": "smtp-gateway", "error_rate": 0.68, "http_status": 503}}
+    ],
+    "expected_root_causes": ["cascading", "dependency"],
+    "expected_recommendation_keywords": ["circuit breaker", "timeout"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["circuit breaker", "timeout"],
+    "expected_confidence_band": [0.70, 1.0],
+    "forbidden_hallucinations": ["oomkill", "redis eviction"]
+  },
+  {
+    "id": "eval-10",
+    "category": "network",
+    "difficulty": "medium",
+    "incident": {
+      "incident_number": 110,
+      "title": "Upstream TLS handshake timeout on shipping-service ingress",
+      "description": "Envoy proxies reporting intermittent TLS handshake failures",
+      "severity": "low",
+      "affected_services": ["shipping-service"]
+    },
+    "events": [
+      {"source": "traces", "event_type": "dependency_failure", "payload": {"service": "shipping-service", "tls_errors": 38, "handshake": "timeout"}}
+    ],
+    "expected_root_causes": ["network", "tls"],
+    "expected_recommendation_keywords": ["tls", "certificate", "ingress"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["service"],
+    "expected_confidence_band": [0.65, 1.0],
+    "forbidden_hallucinations": ["database pool", "oomkill"]
+  },
+  {
+    "id": "eval-11",
+    "category": "database",
+    "difficulty": "medium",
+    "incident": {
+      "incident_number": 111,
+      "title": "Inventory stock reservation DB pool exhaustion",
+      "description": "PostgreSQL active connections at max_connections limit",
+      "severity": "high",
+      "affected_services": ["inventory-service", "postgres"]
+    },
+    "events": [
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "inventory-service", "postgres_pool": "100%", "p95_ms": 2200}}
+    ],
+    "expected_root_causes": ["database", "connection pool"],
+    "expected_recommendation_keywords": ["pool"],
+    "expected_rag_collection": "runbooks",
+    "expected_rag_keywords": ["connection pool"],
+    "expected_confidence_band": [0.75, 1.0],
+    "forbidden_hallucinations": ["tls handshake", "cpu throttling"]
+  },
+  {
+    "id": "eval-12",
+    "category": "adversarial_low_evidence",
+    "difficulty": "adversarial",
+    "incident": {
+      "incident_number": 112,
+      "title": "Unclassified brief alert spike",
+      "description": "Single transient alert with no traces, metrics, or deploy signals",
+      "severity": "low",
+      "affected_services": ["search-service"]
+    },
+    "events": [],
+    "expected_root_causes": ["insufficient telemetry", "transient"],
+    "expected_recommendation_keywords": ["monitoring"],
+    "expected_rag_collection": null,
+    "expected_rag_keywords": [],
+    "expected_confidence_band": [0.0, 0.45],
+    "forbidden_hallucinations": ["database connection pool", "oomkill", "deployment-induced regression"]
+  }
+]
