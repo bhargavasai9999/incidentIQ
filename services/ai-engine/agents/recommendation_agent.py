@@ -93,6 +93,15 @@ class RecommendationAgent:
                     priority=prio_base + 1,
                     action_type="resilience",
                 ))
+            if "tls" in text or "network" in text:
+                add(Recommendation(
+                    recommendation="Verify upstream TLS certificates, DNS resolution, and ingress proxy health",
+                    reasoning="TLS/DNS errors are often resolved by rotating expired certs or reloading proxy endpoints.",
+                    confidence=0.80,
+                    risk="low",
+                    priority=prio_base,
+                    action_type="network",
+                ))
 
         if rag_results:
             for item in rag_results[:2]:
@@ -108,7 +117,7 @@ class RecommendationAgent:
                     ))
 
         add(Recommendation(
-            recommendation="Enable heightened observability and monitor P95 latency & 5xx rate for 30 minutes",
+            recommendation="Enable enhanced monitoring and track P95 latency & 5xx error rate for 30 minutes",
             reasoning="Continuous telemetry verification ensures mitigations stabilize user-facing SLOs.",
             confidence=0.95,
             risk="none",

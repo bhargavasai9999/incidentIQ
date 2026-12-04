@@ -92,6 +92,7 @@ func main() {
 		IncidentSvc:      incSvc,
 		InvestigationSvc: invSvc,
 		ReportSvc:        repSvc,
+		AIEngineURL:      cfg.AIEngineURL,
 	}
 
 	router := api.NewRouter(handlerDeps, cfg.RequestTimeout)

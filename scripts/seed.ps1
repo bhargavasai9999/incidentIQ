@@ -27,7 +27,8 @@ foreach ($col in $collections.Keys) {
         } | ConvertTo-Json -Depth 5
 
         try {
-            $resp = Invoke-RestMethod -Uri "$AiEngineUrl/api/v1/rag/ingest" -Method Post -ContentType "application/json" -Body $body
+            $utf8Body = [System.Text.Encoding]::UTF8.GetBytes($body)
+            $resp = Invoke-RestMethod -Uri "$AiEngineUrl/api/v1/rag/ingest" -Method Post -ContentType "application/json; charset=utf-8" -Body $utf8Body
             Write-Host "[OK] Ingested $($_.Name) into $col ($($resp.id))" -ForegroundColor Green
         } catch {
             Write-Host "[FAIL] $($_.Name): $($_.Exception.Message)" -ForegroundColor Red

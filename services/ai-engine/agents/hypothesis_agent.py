@@ -98,94 +98,127 @@ class HypothesisAgent:
         rag_results = context.get("rag_results") or []
 
         title_text = str(incident.get("title", "")).lower()
-        event_blob = " ".join(
-            f"{e.get('source', '')} {e.get('event_type', '')} {json.dumps(e.get('payload', ''))}"
-            for e in events
-        ).lower()
-        combined = f"{title_text} {event_blob}"
+        affected = [str(s).lower() for s in (incident.get("affected_services") or [])]
+        event_snippets: list[str] = []
+        for e in events:
+            src = str(e.get("source", "telemetry"))
+            etype = str(e.get("event_type", "signal"))
+            payload_str = json.dumps(e.get("payload", {}))
+            event_snippets.append(f"{src}/{etype}: {payload_str[:120]}")
 
-        has_deploy = "deploy" in combined or "release" in combined or "regression" in combined
-        has_db = any(k in combined for k in ("postgres", "database", "db", "connection", "pool"))
-        has_latency = "latency" in combined or "timeout" in combined or "slow" in combined
-        has_trace_errors = any("trace" in str(e.get("source", "")).lower() for e in events) or "5xx" in combined or "error_spike" in combined
-        has_resource = any(k in combined for k in ("cpu", "memory", "oom", "saturation"))
-        has_cache = "redis" in combined or "cache" in combined
+        event_blob = " ".join(event_snippets).lower()
+        combined = f"{title_text} {' '.join(affected)} {event_blob}"
+
+        has_deploy = any(k in combined for k in ("deploy", "release", "rollout", "regression"))
+        has_deploy_signal = any(k in combined for k in ("rollback", "regression", "after rollout", "after deployment", "after release"))
+        has_db = any(k in combined for k in ("postgres", "database", "db", "connection", "pool", "sql", "lock"))
+        has_latency = any(k in combined for k in ("latency", "timeout", "slow", "wait_ms"))
+        has_trace_errors = (
+            any("trace" in str(e.get("source", "")).lower() for e in events)
+            or any(k in combined for k in ("5xx", "502", "503", "504", "error_spike"))
+        )
+        has_resource = any(k in combined for k in ("cpu", "memory", "oom", "saturation", "throttl"))
+        has_cache = any(k in combined for k in ("redis", "cache", "eviction", "miss storm"))
+        has_network = any(k in combined for k in ("tls", "dns", "certificate", "handshake", "network"))
+
+        def grounded_evidence(keywords: tuple[str, ...], fallback_msg: str) -> list[str]:
+            matched = [s for s in event_snippets if any(k in s.lower() for k in keywords)]
+            if matched:
+                return matched[:3]
+            if title_text:
+                return [f"title: {incident.get('title', '')}", fallback_msg]
+            return [fallback_msg]
 
         hyps: list[Hypothesis] = []
 
-        if has_deploy:
-            ev_list = ["Recent deployment event correlated before symptom onset"]
-            if has_trace_errors:
-                ev_list.append("Error spike observed in telemetry after deployment window")
-            hyps.append(
-                Hypothesis(
-                    hypothesis="Deployment-induced regression",
-                    confidence=0.87 if has_trace_errors else 0.78,
-                    evidence=ev_list,
-                    reasoning="A deployment occurred immediately prior to anomalous behavior, indicating a likely code or configuration regression.",
-                )
-            )
-
         if has_db:
-            ev_list = ["Database or connection pool signals present in incident context"]
-            if has_latency:
-                ev_list.append("Elevated tail latency consistent with connection queuing")
+            conf = 0.92 if (has_latency or "pool" in combined or "lock" in combined) else 0.84
             hyps.append(
                 Hypothesis(
                     hypothesis="Database saturation / connection pool exhaustion",
-                    confidence=0.91 if has_latency else 0.82,
-                    evidence=ev_list,
-                    reasoning="Signals reference database or pool saturation alongside elevated latency, matching connection pool depletion.",
+                    confidence=conf,
+                    evidence=grounded_evidence(("postgres", "database", "db", "pool", "sql", "lock"), "Database saturation signals present"),
+                    reasoning="Database pool, lock wait, or tail latency signals indicate PostgreSQL connection saturation.",
                 )
             )
 
         if has_cache:
+            conf = 0.90 if ("eviction" in combined or "miss" in combined or "redis" in title_text) else 0.80
             hyps.append(
                 Hypothesis(
                     hypothesis="Cache degradation / Redis miss storm",
-                    confidence=0.80,
-                    evidence=["Redis or cache signals observed in incident telemetry"],
-                    reasoning="Cache unavailability or elevated miss rates force downstream database and service saturation.",
-                )
-            )
-
-        if has_trace_errors or has_latency:
-            hyps.append(
-                Hypothesis(
-                    hypothesis="Cascading downstream dependency failure",
-                    confidence=0.74,
-                    evidence=["Trace error propagation or timeout spike across service boundaries"],
-                    reasoning="Elevated error rates or timeouts on downstream calls propagate back to upstream callers.",
+                    confidence=conf,
+                    evidence=grounded_evidence(("redis", "cache", "eviction", "miss"), "Redis cache degradation signals observed"),
+                    reasoning="Cache eviction or elevated miss rates force excessive load onto downstream data stores.",
                 )
             )
 
         if has_resource:
+            conf = 0.89 if any(k in combined for k in ("oom", "memory_pct", "cpu_pct", "resource_saturation", "throttl")) else 0.77
             hyps.append(
                 Hypothesis(
                     hypothesis="Resource saturation (CPU or memory exhaustion)",
-                    confidence=0.76,
-                    evidence=["Container CPU/memory utilization threshold breached"],
-                    reasoning="Compute or memory exhaustion degrades request scheduling and triggers OOM kills or throttling.",
+                    confidence=conf,
+                    evidence=grounded_evidence(("cpu", "memory", "oom", "saturation"), "Compute/memory saturation threshold breached"),
+                    reasoning="Container CPU throttling or memory exhaustion degrades request throughput and triggers OOM restarts.",
                 )
             )
 
-        if rag_results:
-            top = rag_results[0]
+        if has_deploy:
+            # Score deployment highest only when rollback/regression or rollout-correlated errors appear without a stronger network/downstream cause
+            conf = 0.90 if has_deploy_signal else 0.78
             hyps.append(
                 Hypothesis(
-                    hypothesis=f"Pattern matching historical knowledge base ({top.get('collection', 'docs')})",
-                    confidence=round(min(0.85, max(0.45, float(top.get("score", 0.5)))), 2),
-                    evidence=[f"Matched knowledge item with similarity {top.get('score', 0):.2f}"],
-                    reasoning="Historical runbook or postmortem shares strong semantic overlap with the active symptoms.",
+                    hypothesis="Deployment-induced regression",
+                    confidence=conf,
+                    evidence=grounded_evidence(("deploy", "release", "rollout", "version"), "Recent deployment preceded symptom onset"),
+                    reasoning="A recent deployment correlates chronologically with error or latency degradation.",
                 )
             )
 
+        if has_network:
+            conf = 0.86 if ("tls" in combined or "handshake" in combined or "dns" in combined) else 0.72
+            hyps.append(
+                Hypothesis(
+                    hypothesis="Transient infrastructure or network / TLS instability",
+                    confidence=conf,
+                    evidence=grounded_evidence(("tls", "dns", "handshake", "network"), "Network/TLS handshake errors observed"),
+                    reasoning="TLS handshake failures, certificate issues, or DNS timeouts disrupted upstream connectivity.",
+                )
+            )
+
+        if has_trace_errors or has_latency:
+            conf = 0.85 if ("downstream" in combined or "cascade" in combined or "dependency_failure" in combined) else 0.73
+            hyps.append(
+                Hypothesis(
+                    hypothesis="Cascading downstream dependency failure",
+                    confidence=conf,
+                    evidence=grounded_evidence(("trace", "503", "502", "error_spike", "timeout", "dependency"), "Trace error propagation across service calls"),
+                    reasoning="Downstream dependency timeouts or 5xx responses are cascading back to upstream callers.",
+                )
+            )
+
+        if rag_results and events:
+            top = rag_results[0]
+            score = float(top.get("score", 0.0))
+            if score >= 0.50:
+                hyps.append(
+                    Hypothesis(
+                        hypothesis=f"Pattern matching historical knowledge base ({top.get('collection', 'docs')})",
+                        confidence=round(min(0.83, max(0.45, score)), 2),
+                        evidence=[f"Matched {top.get('collection', 'docs')} item (score={score:.2f})"],
+                        reasoning="Historical runbook or postmortem exhibits semantic similarity with active telemetry.",
+                    )
+                )
+
+        # Conservative low-confidence fallback when telemetry is sparse
+        fallback_conf = 0.22 if hyps else 0.30
         hyps.append(
             Hypothesis(
-                hypothesis="Transient infrastructure or network instability",
-                confidence=0.25 if hyps else 0.35,
-                evidence=["Baseline fallback hypothesis pending deeper telemetry correlation"],
-                reasoning="Telemetry does not yet rule out transient network jitter or external provider degradation.",
+                hypothesis="Insufficient telemetry / transient anomaly",
+                confidence=fallback_conf,
+                evidence=event_snippets[:2] if event_snippets else ["Limited telemetry available in investigation context"],
+                reasoning="Available signals do not conclusively confirm a specific root cause without further trace/metric correlation.",
             )
         )
 
