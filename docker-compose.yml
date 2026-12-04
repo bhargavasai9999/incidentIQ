@@ -118,6 +118,8 @@ services:
       - incidentiq-network
 
   api:
+    image: bhargavasai9999/incidentiq:api-latest
+    pull_policy: ${PULL_POLICY:-always}
     build:
       context: ./services/api
       dockerfile: Dockerfile
@@ -153,6 +155,8 @@ services:
       - incidentiq-network
 
   worker:
+    image: bhargavasai9999/incidentiq:worker-latest
+    pull_policy: ${PULL_POLICY:-always}
     build:
       context: ./services/worker
       dockerfile: Dockerfile
@@ -185,6 +189,8 @@ services:
       - incidentiq-network
 
   ai-engine:
+    image: bhargavasai9999/incidentiq:ai-engine-latest
+    pull_policy: ${PULL_POLICY:-always}
     build:
       context: ./services/ai-engine
       dockerfile: Dockerfile
@@ -215,6 +221,8 @@ services:
       - incidentiq-network
 
   frontend:
+    image: bhargavasai9999/incidentiq:frontend-latest
+    pull_policy: ${PULL_POLICY:-always}
     build:
       context: ./services/frontend
       dockerfile: Dockerfile

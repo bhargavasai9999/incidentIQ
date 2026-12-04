@@ -13,6 +13,7 @@ param(
     [ValidateSet("docker", "k8s")]
     [string]$Runtime = "docker",
     [switch]$Build,
+    [switch]$Push,
     [switch]$Seed,
     [switch]$ColdStart,
     [switch]$BypassNetwork,
@@ -44,13 +45,24 @@ function Wait-Endpoint([string]$Name, [string]$Url, [int]$TimeoutSec = 90) {
 
 $pfJobs = @()
 try {
+    if ($Push) {
+        docker compose build api worker ai-engine frontend
+        docker compose push api worker ai-engine frontend
+    }
+
     if ($Runtime -eq "docker") {
         if ($ColdStart) {
             Write-Host "Cold start requested: wiping existing Docker volumes..." -ForegroundColor Yellow
             docker compose down -v --remove-orphans
         }
         $upArgs = @("compose", "up", "-d")
-        if ($Build) { $upArgs += "--build" }
+        if ($Build -and -not $Push) {
+            $env:PULL_POLICY = "never"
+            $upArgs += "--build"
+        } else {
+            $env:PULL_POLICY = "always"
+            docker compose pull api worker ai-engine frontend
+        }
         & docker @upArgs
 
         Write-Host "`nChecking service health..." -ForegroundColor Cyan
@@ -70,10 +82,24 @@ try {
             Write-Host "Cold start requested: recreating incidentiq namespace..." -ForegroundColor Yellow
             kubectl delete namespace incidentiq --ignore-not-found
         }
-        if ($Build) {
+        $hadDeployments = $false
+        if (-not $ColdStart) {
+            $existing = kubectl -n incidentiq get deploy/api --ignore-not-found -o name
+            if ($existing) { $hadDeployments = $true }
+        }
+        if ($Build -and -not $Push) {
             docker compose build api worker ai-engine frontend
         }
         kubectl apply -k infrastructure/k8s
+
+        if ($Build -and -not $Push) {
+            foreach ($dep in @("api", "worker", "ai-engine", "frontend")) {
+                kubectl -n incidentiq patch deployment $dep --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"IfNotPresent"}]'
+            }
+        } elseif ($hadDeployments) {
+            Write-Host "Refreshing Kubernetes deployments to pull latest bhargavasai9999/incidentiq images..." -ForegroundColor Cyan
+            kubectl -n incidentiq rollout restart deploy/api deploy/worker deploy/ai-engine deploy/frontend
+        }
 
         if ($BypassNetwork) {
             Write-Host "Bypassing Kubernetes NetworkPolicies for dev testing..." -ForegroundColor Yellow

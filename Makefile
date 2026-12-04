@@ -1,4 +1,4 @@
-.PHONY: start stop build up down ps logs test test-integration eval benchmark seed clean help
+.PHONY: start stop build push pull up down ps logs test test-integration eval benchmark seed clean help
 
 start:
 	./scripts/start.sh --seed
@@ -7,9 +7,17 @@ stop:
 	./scripts/stop.sh
 
 build:
-	docker compose build
+	PULL_POLICY=never docker compose build
+
+push:
+	docker compose build api worker ai-engine frontend
+	docker compose push api worker ai-engine frontend
+
+pull:
+	docker compose pull api worker ai-engine frontend
 
 up:
+	docker compose pull api worker ai-engine frontend
 	docker compose up -d
 
 down:

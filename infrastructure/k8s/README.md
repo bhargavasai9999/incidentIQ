@@ -4,13 +4,23 @@ IncidentIQ uses a single clean Kustomize layout in `infrastructure/k8s/` with ze
 
 ---
 
-## 1. Deploy Cluster (Zero-Trust Default)
+## 1. Deploy Cluster (Always Pulls Latest from `bhargavasai9999/incidentiq`)
+
+All four application deployments (`api`, `worker`, `ai-engine`, `frontend`) pull directly from Docker Hub [`bhargavasai9999/incidentiq`](https://hub.docker.com/r/bhargavasai9999/incidentiq) with `imagePullPolicy: Always`, so cloning `https://github.com/bhargavasai9999/incidentIQ` and deploying always pulls the latest builds:
+
+- `bhargavasai9999/incidentiq:api-latest`
+- `bhargavasai9999/incidentiq:worker-latest`
+- `bhargavasai9999/incidentiq:ai-engine-latest`
+- `bhargavasai9999/incidentiq:frontend-latest`
 
 ```powershell
+git clone https://github.com/bhargavasai9999/incidentIQ.git
+cd incidentIQ
+
 # Direct Kustomize apply
 kubectl apply -k infrastructure/k8s
 
-# Or via the unified launcher (adds health waits + optional seed/eval/benchmark/logs)
+# Or via the unified launcher (pulls latest Hub images + waits for rollout + optional -Seed/-Eval/-Benchmark/-Logs)
 .\scripts\start.ps1 -Runtime k8s
 ```
 

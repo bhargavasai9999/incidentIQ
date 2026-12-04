@@ -52,28 +52,35 @@ See [docs/architecture.md](docs/architecture.md) for detailed component responsi
 
 ---
 
-## Quick Start (Unified `start` & `stop` CLI)
+## Quick Start (Clone & Run Latest Images)
 
-IncidentIQ ships with a single unified `start` and `stop` CLI (`scripts/start.ps1` / `scripts/start.sh` and `scripts/stop.ps1` / `scripts/stop.sh`).
+**Git Repository**: `https://github.com/bhargavasai9999/incidentIQ`  
+**Docker Hub Registry**: [`bhargavasai9999/incidentiq`](https://hub.docker.com/r/bhargavasai9999/incidentiq) (`api-latest`, `worker-latest`, `ai-engine-latest`, `frontend-latest`)
 
-### Docker Compose (Local Development)
+Both `docker-compose.yml` (`pull_policy: always`) and Kubernetes manifests (`imagePullPolicy: Always`) always pull the latest published images from `bhargavasai9999/incidentiq`:
 
 ```powershell
-# 1. Start normally, seed 55 realistic incidents + 5 Qdrant RAG collections, and run Evals + Benchmarks
+git clone https://github.com/bhargavasai9999/incidentIQ.git
+cd incidentIQ
+
+# 1. Pull latest images from bhargavasai9999/incidentiq, start stack, seed 55 incidents + RAG, run Evals & Benchmarks
 .\scripts\start.ps1 -Seed -Eval -Benchmark
 
-# 2. Cold start (wipe volumes, rebuild images, boot with empty DB & no seed data)
-.\scripts\start.ps1 -ColdStart -Build
+# 2. Cold start (wipe volumes, boot with empty DB & no seed data)
+.\scripts\start.ps1 -ColdStart
 
-# 3. Start and stream live logs from API, Worker, AI Engine, and Frontend
+# 3. Local developer build (skip Hub pull, build from local source; add -Push to publish to bhargavasai9999/incidentiq)
+.\scripts\start.ps1 -Build
+
+# 4. Start and stream live logs from API, Worker, AI Engine, and Frontend
 .\scripts\start.ps1 -Logs
 
-# 4. Stop all services (add -Clean to also delete database/vector volumes)
+# 5. Stop all services (add -Clean to also delete database/vector volumes)
 .\scripts\stop.ps1
 .\scripts\stop.ps1 -Clean
 ```
 
-> **Bash / Linux / macOS**: Replace PowerShell flags with `./scripts/start.sh --seed --eval --benchmark`, `--cold-start --build`, `--logs`, and `./scripts/stop.sh [--clean]`.
+> **Bash / Linux / macOS**: Replace PowerShell flags with `./scripts/start.sh --seed --eval --benchmark`, `--cold-start`, `--build` (`--push`), `--logs`, and `./scripts/stop.sh [--clean]`.
 
 ### Service URLs (Localhost)
 

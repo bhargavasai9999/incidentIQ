@@ -6,6 +6,7 @@ cd "$REPO_ROOT"
 
 RUNTIME="docker"
 BUILD=false
+PUSH=false
 SEED=false
 COLD_START=false
 BYPASS_NETWORK=false
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --runtime) RUNTIME="$2"; shift 2 ;;
     --build) BUILD=true; shift ;;
+    --push) PUSH=true; shift ;;
     --seed) SEED=true; shift ;;
     --cold-start) COLD_START=true; shift ;;
     --bypass-network) BYPASS_NETWORK=true; shift ;;
@@ -34,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     --benchmark) RUN_BENCH=true; shift ;;
     --logs) LOGS=true; shift ;;
     -h|--help)
-      echo "Usage: $0 [--runtime docker|k8s] [--build] [--seed|--cold-start] [--bypass-network] [--port-forward] [--eval] [--benchmark] [--logs]"
+      echo "Usage: $0 [--runtime docker|k8s] [--build] [--push] [--seed|--cold-start] [--bypass-network] [--port-forward] [--eval] [--benchmark] [--logs]"
       exit 0 ;;
     *) echo "Unknown flag: $1"; exit 1 ;;
   esac
@@ -53,14 +55,20 @@ wait_http() {
   return 1
 }
 
+if $PUSH; then
+  docker compose build api worker ai-engine frontend
+  docker compose push api worker ai-engine frontend
+fi
+
 if [[ "$RUNTIME" == "docker" ]]; then
   if $COLD_START; then
     docker compose down -v --remove-orphans
   fi
-  if $BUILD; then
-    docker compose up -d --build
+  if $BUILD && ! $PUSH; then
+    PULL_POLICY=never docker compose up -d --build
   else
-    docker compose up -d
+    PULL_POLICY=always docker compose pull api worker ai-engine frontend
+    PULL_POLICY=always docker compose up -d
   fi
   wait_http "API" "http://localhost:8080/health"
   wait_http "Worker" "http://localhost:8081/health"
@@ -70,10 +78,21 @@ else
   if $COLD_START; then
     kubectl delete namespace incidentiq --ignore-not-found
   fi
-  if $BUILD; then
+  HAD_DEPLOYMENTS=false
+  if ! $COLD_START && kubectl -n incidentiq get deploy/api >/dev/null 2>&1; then
+    HAD_DEPLOYMENTS=true
+  fi
+  if $BUILD && ! $PUSH; then
     docker compose build api worker ai-engine frontend
   fi
   kubectl apply -k infrastructure/k8s
+  if $BUILD && ! $PUSH; then
+    for dep in api worker ai-engine frontend; do
+      kubectl -n incidentiq patch deployment "$dep" --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"IfNotPresent"}]'
+    done
+  elif $HAD_DEPLOYMENTS; then
+    kubectl -n incidentiq rollout restart deploy/api deploy/worker deploy/ai-engine deploy/frontend
+  fi
   if $BYPASS_NETWORK; then
     echo "Bypassing Kubernetes NetworkPolicies for dev testing..."
     kubectl -n incidentiq delete networkpolicy --all --ignore-not-found

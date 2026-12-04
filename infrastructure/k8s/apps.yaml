@@ -22,8 +22,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: api
-          image: incidentiq-api:latest
-          imagePullPolicy: IfNotPresent
+          image: bhargavasai9999/incidentiq:api-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
           envFrom:
@@ -92,8 +92,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: incidentiq-worker:latest
-          imagePullPolicy: IfNotPresent
+          image: bhargavasai9999/incidentiq:worker-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8081
           env:
@@ -159,8 +159,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ai-engine
-          image: incidentiq-ai-engine:latest
-          imagePullPolicy: IfNotPresent
+          image: bhargavasai9999/incidentiq:ai-engine-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8000
           envFrom:
@@ -222,8 +222,8 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: incidentiq-frontend:latest
-          imagePullPolicy: IfNotPresent
+          image: bhargavasai9999/incidentiq:frontend-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           resources:
