@@ -1,0 +1,74 @@
+[
+  {
+    "incident_number": 1,
+    "title": "Payment service P95 latency spike - database connection pool exhaustion",
+    "severity": "high",
+    "affected_services": ["payment-service", "order-service", "postgres"],
+    "started_at": "2024-01-15T14:23:00Z",
+    "resolved_at": "2024-01-15T15:10:00Z",
+    "resolution_time_minutes": 47,
+    "root_cause": "Database connection pool exhaustion",
+    "resolution": "Rolled back payment-service v2.4.1 and increased pgxpool size from 20 to 50",
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "payment-service", "version": "v2.4.1"}},
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "payment-service", "postgres_pool_used": "100%"}}
+    ]
+  },
+  {
+    "incident_number": 2,
+    "title": "Order service 5xx error spike after payment deployment regression",
+    "severity": "critical",
+    "affected_services": ["order-service", "payment-service", "gateway"],
+    "started_at": "2024-02-08T11:05:00Z",
+    "resolved_at": "2024-02-08T11:28:00Z",
+    "resolution_time_minutes": 23,
+    "root_cause": "Deployment-induced regression",
+    "resolution": "Rolled back recent deployment of payment-service v2.6.0",
+    "events": [
+      {"source": "deployments", "event_type": "deployment", "payload": {"service": "payment-service", "version": "v2.6.0"}},
+      {"source": "traces", "event_type": "error_spike", "payload": {"service": "order-service", "status": 502}}
+    ]
+  },
+  {
+    "incident_number": 3,
+    "title": "Inventory service memory exhaustion and OOMKill loop",
+    "severity": "high",
+    "affected_services": ["inventory-service"],
+    "started_at": "2024-02-19T03:40:00Z",
+    "resolved_at": "2024-02-19T03:52:00Z",
+    "resolution_time_minutes": 12,
+    "root_cause": "Resource saturation memory exhaustion",
+    "resolution": "Scaled inventory-service replicas horizontally and restarted OOMKilled pods",
+    "events": [
+      {"source": "metrics", "event_type": "resource_saturation_memory", "payload": {"service": "inventory-service", "memory_pct": 96}}
+    ]
+  },
+  {
+    "incident_number": 4,
+    "title": "Gateway high latency triggered by Redis cache eviction storm",
+    "severity": "high",
+    "affected_services": ["gateway", "order-service", "redis"],
+    "started_at": "2024-03-22T09:12:00Z",
+    "resolved_at": "2024-03-22T09:35:00Z",
+    "resolution_time_minutes": 23,
+    "root_cause": "Cache degradation / Redis miss storm",
+    "resolution": "Cleared runaway keys, enforced TTLs, and warmed hot cache keys",
+    "events": [
+      {"source": "metrics", "event_type": "latency_anomaly", "payload": {"service": "gateway", "redis_evictions": 15400}}
+    ]
+  },
+  {
+    "incident_number": 5,
+    "title": "Notification service cascading timeout from upstream SMTP provider",
+    "severity": "medium",
+    "affected_services": ["notification-service", "order-service"],
+    "started_at": "2024-04-04T16:10:00Z",
+    "resolved_at": "2024-04-04T16:45:00Z",
+    "resolution_time_minutes": 35,
+    "root_cause": "Cascading downstream dependency failure",
+    "resolution": "Enabled circuit breaker and moved email dispatch to async retry queue",
+    "events": [
+      {"source": "traces", "event_type": "dependency_failure", "payload": {"service": "notification-service", "error": "upstream timeout"}}
+    ]
+  }
+]
