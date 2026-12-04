@@ -212,6 +212,18 @@ services:
     networks:
       - incidentiq-network
 
+  frontend:
+    build:
+      context: ./services/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3001:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - incidentiq-network
+
 networks:
   incidentiq-network:
     driver: bridge
