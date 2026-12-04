@@ -57,8 +57,14 @@ def create_investigation_workflow(
             return {"rag_results": []}
         inc = state.get("incident") or {}
         services = " ".join(inc.get("affected_services") or [])
-        query = f"{inc.get('title', '')} {services}".strip()
-        hits = rag_engine.search_all(query, limit_per_collection=3) if query else []
+        query = f"{inc.get('title', '')} {inc.get('description', '')} {services}".strip()
+        if not query:
+            return {"rag_results": []}
+        # Retrieve balanced context from runbooks, postmortems, ADRs, and architecture
+        hits: list[dict[str, Any]] = []
+        for col in ("runbooks", "postmortems", "architecture", "adrs"):
+            hits.extend(rag_engine.search(col, query, limit=2))
+        hits.sort(key=lambda x: x["score"], reverse=True)
         return {"rag_results": hits}
 
     def search_similar_incidents(state: InvestigationState) -> dict[str, Any]:

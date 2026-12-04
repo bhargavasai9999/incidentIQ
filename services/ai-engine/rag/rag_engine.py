@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import uuid
 from typing import Any
 
@@ -14,18 +15,33 @@ logger = structlog.get_logger()
 COLLECTIONS = ["runbooks", "postmortems", "incidents", "adrs", "architecture"]
 VECTOR_SIZE = 384
 
+_STOP_WORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+    "into", "when", "then", "than", "also", "only", "not", "all", "can", "will",
+    "have", "has", "had", "been", "being", "under", "after", "before", "over",
+}
+
 
 def _fallback_embed(text: str, dims: int = VECTOR_SIZE) -> list[float]:
-    """Deterministic lightweight bag-of-tokens hash embedding used when offline or in unit tests."""
+    """Deterministic stopword-filtered unigram + bigram hash embedding for offline/fast RAG."""
     vec = [0.0] * dims
-    tokens = text.lower().split()
+    tokens = [
+        tok for tok in re.findall(r"[a-z0-9_]{2,}", text.lower())
+        if tok not in _STOP_WORDS
+    ]
     if not tokens:
         return vec
-    for tok in tokens:
-        digest = hashlib.sha256(tok.encode("utf-8")).digest()
+
+    features = list(tokens)
+    features.extend(f"{tokens[i]}_{tokens[i + 1]}" for i in range(len(tokens) - 1))
+
+    for idx_pos, feat in enumerate(features):
+        weight = 1.4 if idx_pos >= len(tokens) else 1.0  # slightly boost domain bigrams
+        digest = hashlib.sha256(feat.encode("utf-8")).digest()
         idx = int.from_bytes(digest[:4], "big") % dims
         sign = 1.0 if digest[4] % 2 == 0 else -1.0
-        vec[idx] += sign
+        vec[idx] += sign * weight
+
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
 

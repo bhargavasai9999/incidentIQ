@@ -49,6 +49,10 @@ func NewRouter(deps *handlers.Deps, requestTimeout time.Duration) http.Handler {
 	mux.Handle("GET /api/v1/incidents/{id}/report", handlers.NewGetReportHandler(deps))
 	mux.Handle("POST /api/v1/incidents/{id}/investigate", handlers.NewTriggerInvestigationHandler(deps))
 
+	// AI Evaluations
+	mux.Handle("POST /api/v1/evaluations/run", handlers.NewRunEvaluationsHandler(deps))
+	mux.Handle("GET /api/v1/evaluations/latest", handlers.NewGetLatestEvaluationsHandler(deps))
+
 	return middleware.Chain(
 		mux,
 		middleware.RequestID(),

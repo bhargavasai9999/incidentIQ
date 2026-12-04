@@ -8,12 +8,13 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import structlog
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
 from agents.hypothesis_agent import HypothesisAgent, build_default_llm
 from agents.recommendation_agent import RecommendationAgent
+from evaluations.evaluator import AIEvaluator, LATEST_REPORT_PATH
 from rag.rag_engine import RAGEngine
 from reports.report_generator import ReportGenerator
 from workflows.investigation_workflow import create_investigation_workflow
@@ -32,18 +33,35 @@ async def lifespan(_: FastAPI):
     rec_agent = RecommendationAgent()
     rep_gen = ReportGenerator()
     workflow = create_investigation_workflow(rag, hyp_agent, rec_agent, rep_gen)
+    evaluator = AIEvaluator(rag_engine=rag, hypothesis_agent=hyp_agent, recommendation_agent=rec_agent)
 
     state_store["rag"] = rag
     state_store["hyp_agent"] = hyp_agent
     state_store["rec_agent"] = rec_agent
     state_store["rep_gen"] = rep_gen
     state_store["workflow"] = workflow
+    state_store["evaluator"] = evaluator
     logger.info("ai_engine_started", qdrant_url=qdrant_url, llm_enabled=llm is not None)
     yield
     state_store.clear()
 
 
 app = FastAPI(title="IncidentIQ AI Engine", version="1.0.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def sync_eval_gauges_on_metrics(request: Request, call_next):
+    if request.url.path == "/metrics" and "evaluator" in state_store and LATEST_REPORT_PATH.exists():
+        try:
+            import json
+            data = json.loads(LATEST_REPORT_PATH.read_text(encoding="utf-8"))
+            if "summary" in data:
+                state_store["evaluator"]._publish_prometheus_metrics(data["summary"])
+        except Exception:
+            pass
+    return await call_next(request)
+
+
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 
@@ -85,6 +103,14 @@ class SearchRequest(BaseModel):
     query: str
     collection: str | None = None
     limit: int = 5
+
+
+class EvalRunRequest(BaseModel):
+    dataset: str = "golden"
+    min_precision: float = 0.80
+    min_response_accuracy: float = 0.80
+    min_groundedness: float = 0.90
+    max_hallucination_rate: float = 0.10
 
 
 @app.get("/health")
@@ -174,3 +200,22 @@ def rag_search(req: SearchRequest) -> dict[str, Any]:
     else:
         results = rag.search_all(req.query, limit_per_collection=req.limit)
     return {"results": results}
+
+
+@app.post("/api/v1/evaluations/run")
+def run_evaluations(req: EvalRunRequest | None = None) -> dict[str, Any]:
+    evaluator: AIEvaluator = state_store["evaluator"]
+    cfg = req or EvalRunRequest()
+    return evaluator.run(
+        dataset=cfg.dataset,
+        min_precision=cfg.min_precision,
+        min_response_accuracy=cfg.min_response_accuracy,
+        min_groundedness=cfg.min_groundedness,
+        max_hallucination_rate=cfg.max_hallucination_rate,
+    )
+
+
+@app.get("/api/v1/evaluations/latest")
+def get_latest_evaluations() -> dict[str, Any]:
+    evaluator: AIEvaluator = state_store["evaluator"]
+    return evaluator.get_latest()

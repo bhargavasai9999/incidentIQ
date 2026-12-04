@@ -39,6 +39,7 @@ type Deps struct {
 	IncidentSvc      *incidents.IncidentService
 	InvestigationSvc *investigations.InvestigationService
 	ReportSvc        *reports.ReportService
+	AIEngineURL      string
 }
 
 func respondJSON(w http.ResponseWriter, status int, data any) {
