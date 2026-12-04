@@ -98,3 +98,23 @@ cd services/ai-engine && pytest tests/ -v
 TEST_DATABASE_URL="postgres://incidentiq:incidentiq_secret@localhost:5432/incidentiq?sslmode=disable" \
   go test ./services/api/tests/... -tags=integration -v
 ```
+
+---
+
+## Kubernetes Deployment (Prod & Dev)
+
+Full Kustomize manifests live in [infrastructure/k8s](infrastructure/k8s/README.md):
+
+- **Production (`overlays/prod`)** — Zero-trust `NetworkPolicy` (`default-deny-all`), internal-only `ClusterIP` data/AI/worker tiers, and external allowlisted Ingress (`http://incidentiq.local`):
+  ```bash
+  kubectl apply -k infrastructure/k8s/overlays/prod
+  ```
+  - Allowed public URLs: `http://incidentiq.local/` (UI), `http://incidentiq.local/health`, `/ready`, `/api/v1/services`, `/api/v1/topology`, `/api/v1/incidents/*`, `/api/v1/evaluations/latest` (`/metrics`, `/api/v1/baselines`, `/api/v1/rag/ingest` return `403`).
+  - Internal cluster FQDNs: `api.incidentiq.svc.cluster.local:8080`, `worker.incidentiq.svc.cluster.local:8081`, `ai-engine.incidentiq.svc.cluster.local:8000`, `postgres.incidentiq.svc.cluster.local:5432`, `redis.incidentiq.svc.cluster.local:6379`, `qdrant.incidentiq.svc.cluster.local:6333`.
+
+- **Developer Testing (`overlays/dev`)** — Direct NodePorts + port-forwarding so all dev/seed/benchmark scripts work like normal:
+  ```bash
+  kubectl apply -k infrastructure/k8s/overlays/dev
+  ```
+  - **NodePort URLs**: Frontend `http://localhost:30301` · API `http://localhost:30080` · AI Engine `http://localhost:30800` · Grafana `http://localhost:30300`
+  - **Standard localhost ports** via `.\scripts\k8s-dev-portforward.ps1` (or `./scripts/k8s-dev-portforward.sh`): forwards all services to `:3001`, `:8080`, `:8000`, `:5432`, `:6379`, `:6333`, `:16686`, `:9090`, `:3000`. See [infrastructure/k8s/README.md](infrastructure/k8s/README.md) for the full FQDN & URL reference.

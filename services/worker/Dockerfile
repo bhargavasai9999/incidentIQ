@@ -19,7 +19,7 @@ WORKDIR /app
 COPY --from=builder /app/worker ./worker
 
 RUN chown -R appuser:appgroup /app
-USER appuser
+USER 100:101
 
 EXPOSE 8081
 

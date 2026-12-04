@@ -20,7 +20,7 @@ COPY --from=builder /app/server ./server
 COPY --from=builder /app/migrations ./migrations
 
 RUN chown -R appuser:appgroup /app
-USER appuser
+USER 100:101
 
 EXPOSE 8080
 
