@@ -39,8 +39,8 @@ def create_investigation_workflow(
     rep_gen = report_generator or ReportGenerator()
 
     def validate_evidence(state: InvestigationState) -> dict[str, Any]:
-        events = state.get("events", [])
-        incident = state.get("incident", {})
+        events = state.get("events") or []
+        incident = state.get("incident") or {}
         has_title = bool(incident.get("title"))
         sources = {str(e.get("source", "")).lower() for e in events if e.get("source")}
         # Confidence estimate aligned with Go backend rubric
@@ -49,14 +49,14 @@ def create_investigation_workflow(
         return {
             "evidence_valid": has_title or len(events) > 0,
             "confidence": score,
-            "errors": list(state.get("errors", [])),
+            "errors": list(state.get("errors") or []),
         }
 
     def collect_context(state: InvestigationState) -> dict[str, Any]:
         if rag_engine is None:
             return {"rag_results": []}
-        inc = state.get("incident", {})
-        services = " ".join(inc.get("affected_services", []))
+        inc = state.get("incident") or {}
+        services = " ".join(inc.get("affected_services") or [])
         query = f"{inc.get('title', '')} {services}".strip()
         hits = rag_engine.search_all(query, limit_per_collection=3) if query else []
         return {"rag_results": hits}
@@ -64,7 +64,7 @@ def create_investigation_workflow(
     def search_similar_incidents(state: InvestigationState) -> dict[str, Any]:
         if rag_engine is None:
             return {"similar_incidents": []}
-        inc = state.get("incident", {})
+        inc = state.get("incident") or {}
         query = f"{inc.get('title', '')} {inc.get('description', '')}".strip()
         similar = rag_engine.find_similar_incidents(query, limit=5) if query else []
         return {"similar_incidents": similar}
@@ -74,23 +74,23 @@ def create_investigation_workflow(
         return {"hypotheses": [h.to_dict() for h in hyps]}
 
     def rank_hypotheses(state: InvestigationState) -> dict[str, Any]:
-        hyps = sorted(state.get("hypotheses", []), key=lambda h: float(h.get("confidence", 0.0)), reverse=True)
+        hyps = sorted(state.get("hypotheses") or [], key=lambda h: float(h.get("confidence", 0.0)), reverse=True)
         for idx, h in enumerate(hyps, start=1):
             h["rank"] = idx
         return {"hypotheses": hyps}
 
     def generate_recommendations(state: InvestigationState) -> dict[str, Any]:
-        recs = recommendation_agent.generate(state.get("hypotheses", []), state.get("rag_results", []))
+        recs = recommendation_agent.generate(state.get("hypotheses") or [], state.get("rag_results") or [])
         return {"recommendations": [r.to_dict() for r in recs]}
 
     def generate_report(state: InvestigationState) -> dict[str, Any]:
         md = rep_gen.generate_markdown(
-            incident=state.get("incident", {}),
-            timeline=state.get("timeline", []),
-            hypotheses=state.get("hypotheses", []),
-            recommendations=state.get("recommendations", []),
-            blast_radius=state.get("blast_radius", {}),
-            confidence=state.get("confidence_detail", {"overall": state.get("confidence", 0.0)}),
+            incident=state.get("incident") or {},
+            timeline=state.get("timeline") or [],
+            hypotheses=state.get("hypotheses") or [],
+            recommendations=state.get("recommendations") or [],
+            blast_radius=state.get("blast_radius") or {},
+            confidence=state.get("confidence_detail") or {"overall": state.get("confidence", 0.0)},
         )
         return {"report": md}
 

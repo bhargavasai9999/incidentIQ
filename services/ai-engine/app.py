@@ -49,29 +49,29 @@ Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 class AnalyzeRequest(BaseModel):
     incident_id: str
-    incident: dict[str, Any] = Field(default_factory=dict)
-    events: list[dict[str, Any]] = Field(default_factory=list)
-    timeline: list[dict[str, Any]] = Field(default_factory=list)
+    incident: dict[str, Any] | None = Field(default_factory=dict)
+    events: list[dict[str, Any]] | None = Field(default_factory=list)
+    timeline: list[dict[str, Any]] | None = Field(default_factory=list)
 
 
 class HypothesisRequest(BaseModel):
-    incident: dict[str, Any] = Field(default_factory=dict)
-    events: list[dict[str, Any]] = Field(default_factory=list)
-    rag_results: list[dict[str, Any]] = Field(default_factory=list)
+    incident: dict[str, Any] | None = Field(default_factory=dict)
+    events: list[dict[str, Any]] | None = Field(default_factory=list)
+    rag_results: list[dict[str, Any]] | None = Field(default_factory=list)
 
 
 class RecommendationRequest(BaseModel):
-    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
-    rag_results: list[dict[str, Any]] = Field(default_factory=list)
+    hypotheses: list[dict[str, Any]] | None = Field(default_factory=list)
+    rag_results: list[dict[str, Any]] | None = Field(default_factory=list)
 
 
 class ReportRequest(BaseModel):
-    incident: dict[str, Any] = Field(default_factory=dict)
-    timeline: list[dict[str, Any]] = Field(default_factory=list)
-    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
-    recommendations: list[dict[str, Any]] = Field(default_factory=list)
-    blast_radius: dict[str, Any] = Field(default_factory=dict)
-    confidence: dict[str, Any] = Field(default_factory=dict)
+    incident: dict[str, Any] | None = Field(default_factory=dict)
+    timeline: list[dict[str, Any]] | None = Field(default_factory=list)
+    hypotheses: list[dict[str, Any]] | None = Field(default_factory=list)
+    recommendations: list[dict[str, Any]] | None = Field(default_factory=list)
+    blast_radius: dict[str, Any] | None = Field(default_factory=dict)
+    confidence: dict[str, Any] | None = Field(default_factory=dict)
     format: str = "markdown"
 
 
@@ -99,9 +99,10 @@ def analyze(req: AnalyzeRequest) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail="workflow not initialized")
     result = wf.invoke({
         "incident_id": req.incident_id,
-        "incident": req.incident,
-        "events": req.events,
-        "timeline": req.timeline,
+        "incident": req.incident or {},
+        "events": req.events or [],
+        "timeline": req.timeline or [],
+        "errors": [],
     })
     return {
         "incident_id": req.incident_id,
@@ -117,9 +118,9 @@ def analyze(req: AnalyzeRequest) -> dict[str, Any]:
 def generate_hypotheses(req: HypothesisRequest) -> dict[str, Any]:
     agent: HypothesisAgent = state_store["hyp_agent"]
     hyps = agent.generate({
-        "incident": req.incident,
-        "events": req.events,
-        "rag_results": req.rag_results,
+        "incident": req.incident or {},
+        "events": req.events or [],
+        "rag_results": req.rag_results or [],
     })
     return {"hypotheses": [h.to_dict() for h in hyps]}
 
@@ -127,7 +128,7 @@ def generate_hypotheses(req: HypothesisRequest) -> dict[str, Any]:
 @app.post("/api/v1/recommendations")
 def generate_recommendations(req: RecommendationRequest) -> dict[str, Any]:
     agent: RecommendationAgent = state_store["rec_agent"]
-    recs = agent.generate(req.hypotheses, req.rag_results)
+    recs = agent.generate(req.hypotheses or [], req.rag_results or [])
     return {"recommendations": [r.to_dict() for r in recs]}
 
 
@@ -135,12 +136,12 @@ def generate_recommendations(req: RecommendationRequest) -> dict[str, Any]:
 def generate_report(req: ReportRequest) -> dict[str, Any]:
     gen: ReportGenerator = state_store["rep_gen"]
     md = gen.generate_markdown(
-        incident=req.incident,
-        timeline=req.timeline,
-        hypotheses=req.hypotheses,
-        recommendations=req.recommendations,
-        blast_radius=req.blast_radius,
-        confidence=req.confidence,
+        incident=req.incident or {},
+        timeline=req.timeline or [],
+        hypotheses=req.hypotheses or [],
+        recommendations=req.recommendations or [],
+        blast_radius=req.blast_radius or {},
+        confidence=req.confidence or {},
     )
     fmt = req.format.lower()
     if fmt == "html":

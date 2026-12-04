@@ -93,9 +93,9 @@ class HypothesisAgent:
         return hyps
 
     def _rule_based_generate(self, context: dict[str, Any]) -> list[Hypothesis]:
-        events = context.get("events", [])
-        incident = context.get("incident", {})
-        rag_results = context.get("rag_results", [])
+        events = context.get("events") or []
+        incident = context.get("incident") or {}
+        rag_results = context.get("rag_results") or []
 
         title_text = str(incident.get("title", "")).lower()
         event_blob = " ".join(

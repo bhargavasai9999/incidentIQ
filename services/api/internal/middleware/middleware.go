@@ -145,10 +145,7 @@ func Metrics() func(http.Handler) http.Handler {
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rec, r)
 
-			route := r.Pattern
-			if route == "" {
-				route = r.URL.Path
-			}
+			route := r.URL.Path
 			httpRequestsTotal.WithLabelValues(r.Method, route, strconv.Itoa(rec.status)).Inc()
 			httpRequestDuration.WithLabelValues(r.Method, route).Observe(time.Since(start).Seconds())
 		})
