@@ -1,4 +1,10 @@
-.PHONY: build up down ps logs api-logs worker-logs test test-integration eval benchmark migrate seed clean help
+.PHONY: start stop build up down ps logs test test-integration eval benchmark seed clean help
+
+start:
+	./scripts/start.sh --seed
+
+stop:
+	./scripts/stop.sh
 
 build:
 	docker compose build
@@ -15,16 +21,10 @@ ps:
 logs:
 	docker compose logs -f
 
-api-logs:
-	docker compose logs -f api
-
-worker-logs:
-	docker compose logs -f worker
-
 test:
 	cd services/api && go test ./tests/... -v
 	cd services/worker && go test ./tests/... -v
-	cd services/ai-engine && pytest tests/ -v
+	docker compose exec -T ai-engine pytest tests/ -v
 
 test-integration:
 	cd services/api && go test ./tests/... -tags=integration -v
@@ -33,16 +33,13 @@ eval:
 	docker compose exec -T -e QDRANT_URL=http://qdrant:6333 ai-engine python -m evaluations.eval_hypotheses --dataset golden --with-rag
 
 benchmark:
-	python scripts/benchmark.py --strict
-
-migrate:
-	docker compose exec -T postgres psql -U incidentiq -d incidentiq -f /dev/stdin < services/api/migrations/001_create_services.up.sql
+	python3 scripts/benchmark.py --strict
 
 seed:
-	./scripts/seed.sh
+	python3 scripts/seed.py
 
 clean:
-	docker compose down -v --remove-orphans
+	./scripts/stop.sh --runtime all --clean
 
 help:
-	@echo "IncidentIQ targets: build, up, down, ps, logs, test, test-integration, seed, clean"
+	@echo "IncidentIQ targets: start, stop, build, up, down, ps, logs, test, eval, benchmark, seed, clean"

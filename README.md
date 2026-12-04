@@ -1,120 +1,180 @@
-# IncidentIQ - AI-Powered Incident Intelligence Platform
+# IncidentIQ — AI-Powered Incident Intelligence Platform
 
 ![Go](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat&logo=go)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat&logo=python)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat&logo=docker)
-![License](https://img.shields.io/badge/License-MIT-green?style=flat)
+![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react)
+![LangGraph](https://img.shields.io/badge/LangGraph-Agentic%20AI-1C3C3C?style=flat)
+![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20RAG-DC244C?style=flat)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-Kustomize-326CE5?style=flat&logo=kubernetes)
 
-**IncidentIQ** is an AI-powered Incident Intelligence Platform designed to reduce mean-time-to-investigate (MTTI) in distributed microservice environments. Rather than guessing root causes, it collects deterministic evidence first—traces, metrics, deployments, service dependencies, and historical knowledge—and uses AI strictly to rank candidate hypotheses, propose mitigations, and render executive-ready reports.
+**IncidentIQ** is an AI-powered Incident Intelligence Platform designed to cut Mean Time to Investigate (MTTI) in distributed microservice architectures. Rather than letting an LLM guess root causes, IncidentIQ enforces a **deterministic-first investigation pipeline**—traces, metrics, rolling baselines, dependency graphs, and blast radius come first, and an evaluation-gated **LangGraph + Qdrant RAG** engine synthesizes grounded hypotheses, risk-scored remediations, and Markdown/HTML/PDF reports.
+
+---
+
+## Key Highlights
+
+- **Deterministic-First Architecture**: Go API & Worker services handle OTel trace discovery, directed dependency graph construction (BFS blast radius), rolling P50/P95/P99 latency baselines, and significance-scored timeline reconstruction before invoking AI.
+- **7-Node LangGraph Investigation Agent + Dual-Mode Inference**: Executes `validate_evidence → collect_context → search_similar_incidents → generate_hypotheses → rank_hypotheses → generate_recommendations → generate_report`. Supports OpenAI / Gemini / Anthropic when API keys are set and falls back seamlessly to a deterministic heuristic synthesizer offline (`0` vendor lock-in, air-gap testable).
+- **5-Collection Qdrant Hybrid Vector RAG**: Indexes `runbooks`, `postmortems`, `incidents`, `adrs`, and `architecture` using deterministic 384-d embeddings (`sentence_transformers` with SHA-256 unigram/bigram fallback) with lexical + semantic reranking.
+- **Built-In Agentic AI Evaluation Suite**: Automated offline/online evaluation (`Precision@1`, `Recall@3`, `MRR`, `NDCG@3`, `Response Accuracy`, `Evidence Groundedness`, `Hallucination Rate`, `Calibration ECE` / `Brier Score`) exposed via `GET /api/v1/evaluations/latest`, Prometheus gauges, and React UI.
+- **Performance & SLA Benchmarking**: Automated concurrent load & efficiency suite (`scripts/benchmark.py`) validating end-to-end RPS, P50/P95 latency, `X-Response-Time-Ms` server timings, and Go micro-benchmarks.
+- **React 18 Minimalist UI**: Live topology viewer, 50+ sample incident explorer, AI reasoning trace & confidence breakdown, report exporter, and AI Evals dashboard (`http://localhost:3001`).
 
 ---
 
 ## Architecture
 
 ```
-                              ┌──────────────┐
-                              │ OpenTelemetry│
-                              └──────┬───────┘
-                                     ▼
-                              ┌──────────────┐
-                              │    Jaeger    │
-                              └──────┬───────┘
-                                     ▼
-                              ┌──────────────┐
-                              │ IncidentIQ   │
-                              │ Go Backend   │
-                              └──────┬───────┘
-       ┌────────────┬──────────┬─────┴──────┬──────────┐
-       ▼            ▼          ▼            ▼          ▼
-   Service     Dependency   Timeline     Incident    Blast
-  Discovery      Graph       Engine      Detector    Radius
-       └────────────┴──────────┴────────────┴──────────┘
-                                     ▼
-                             Python AI Engine
-                          (LangGraph + Qdrant RAG)
-                                     ▼
-                      Hypotheses, Recommendations & Reports
+                         ┌────────────────────┐
+                         │   OpenTelemetry    │
+                         └─────────┬──────────┘
+                                   ▼
+                         ┌────────────────────┐
+                         │   Jaeger & Prom    │
+                         └─────────┬──────────┘
+                                   ▼
+┌──────────────┐         ┌────────────────────┐         ┌──────────────────┐
+│  React 18 UI │────────▶│ IncidentIQ Go API  │◀───────▶│ IncidentIQ Worker│
+│   (:3001)    │         │ & Redis Queue (:8080)│        │     (:8081)      │
+└──────────────┘         └─────────┬──────────┘         └──────────────────┘
+                                   │  service discovery · topology BFS
+                                   │  baselines · timeline · confidence
+                                   ▼
+                         ┌────────────────────┐
+                         │  Python AI Engine  │
+                         │ (LangGraph + Qdrant)│
+                         └─────────┬──────────┘
+                                   ▼
+                 Ranked Hypotheses · Mitigations · Reports
 ```
+
+See [docs/architecture.md](docs/architecture.md) for detailed component responsibilities and data flows.
 
 ---
 
-## Quick Start
+## Quick Start (Unified `start` & `stop` CLI)
 
-```bash
-cp .env.example .env
-docker compose up -d --build
-```
+IncidentIQ ships with a single unified `start` and `stop` CLI (`scripts/start.ps1` / `scripts/start.sh` and `scripts/stop.ps1` / `scripts/stop.sh`).
 
-Once healthy:
-- **Go REST API**: `http://localhost:8080` ([docs/openapi.yaml](docs/openapi.yaml))
-- **Python AI Engine**: `http://localhost:8000`
-- **Grafana**: `http://localhost:3000` (`admin` / `admin`)
-- **Jaeger UI**: `http://localhost:16686`
-- **Prometheus**: `http://localhost:9090`
-- **Qdrant**: `http://localhost:6333/dashboard`
+### Docker Compose (Local Development)
 
-Load seed knowledge base & emit sample traces:
 ```powershell
-.\scripts\seed.ps1
-python .\scripts\generate-traces.py
-.\scripts\healthcheck.ps1
+# 1. Start normally, seed 55 realistic incidents + 5 Qdrant RAG collections, and run Evals + Benchmarks
+.\scripts\start.ps1 -Seed -Eval -Benchmark
+
+# 2. Cold start (wipe volumes, rebuild images, boot with empty DB & no seed data)
+.\scripts\start.ps1 -ColdStart -Build
+
+# 3. Start and stream live logs from API, Worker, AI Engine, and Frontend
+.\scripts\start.ps1 -Logs
+
+# 4. Stop all services (add -Clean to also delete database/vector volumes)
+.\scripts\stop.ps1
+.\scripts\stop.ps1 -Clean
+```
+
+> **Bash / Linux / macOS**: Replace PowerShell flags with `./scripts/start.sh --seed --eval --benchmark`, `--cold-start --build`, `--logs`, and `./scripts/stop.sh [--clean]`.
+
+### Service URLs (Localhost)
+
+| Service | URL | Notes |
+|---|---|---|
+| **React 18 UI** | `http://localhost:3001` | Topology, Incidents, Reports, AI Evals |
+| **Go REST API** | `http://localhost:8080` | [docs/openapi.yaml](docs/openapi.yaml) |
+| **Go Worker** | `http://localhost:8081/health` | Discovery, baselines, anomaly detector |
+| **Python AI Engine** | `http://localhost:8000/docs` | LangGraph workflow, RAG, Evals |
+| **Grafana** | `http://localhost:3000` | Pre-provisioned dashboards (`admin` / `admin`) |
+| **Jaeger UI** | `http://localhost:16686` | Distributed trace explorer |
+| **Prometheus** | `http://localhost:9090` | Metrics & AI evaluation gauges |
+| **Qdrant Dashboard** | `http://localhost:6333/dashboard` | 5 vector RAG collections |
+
+---
+
+## AI Evaluation Results
+
+Measured by `evaluations/eval_hypotheses.py` across the 12-case curated golden dataset (with Qdrant RAG enabled) and the 55-incident historical benchmark:
+
+| Metric | Golden Dataset (12 Cases + RAG) | Historical Dataset (55 Incidents) | Threshold / Gate |
+|---|---|---|---|
+| **Precision@1 (Root Cause)** | **100.0%** | **100.0%** | ≥ 80% |
+| **Recall@3** | **100.0%** | — | ≥ 90% |
+| **MRR / NDCG@3** | **1.0000 / 1.0000** | — | ≥ 0.85 |
+| **Response Accuracy** | **100.0%** | **100.0%** | ≥ 85% |
+| **Evidence Groundedness** | **100.0%** | **100.0%** | ≥ 90% |
+| **Hallucination Rate** | **0.0%** | **0.0%** | ≤ 5% |
+| **Recommendation & Report Quality** | **100.0%** | — | ≥ 90% |
+| **RAG Context Precision@3** | **100.0%** | — | — |
+| **Confidence Calibration (ECE / Brier)** | **0.1542 / 0.0513** | **0.1082 / 0.0123** | Lower is better |
+| **Avg / P95 Investigation Latency** | **187.55 ms / 221.58 ms** | **15.74 ms / 19.12 ms** | < 1000 ms |
+
+Run evaluations on demand:
+```powershell
+docker compose exec -T -e QDRANT_URL=http://qdrant:6333 ai-engine python -m evaluations.eval_hypotheses --dataset golden --with-rag
+docker compose exec -T ai-engine python -m evaluations.eval_hypotheses --dataset historical
 ```
 
 ---
 
-## REST API Endpoints
+## Performance & Efficiency Benchmarks
+
+Measured by `scripts/benchmark.py --strict` against the full Docker Compose stack (`Efficiency Score: 88.2 / 100`, `10/10` SLA stages passed, `0.0%` errors):
+
+| Stage | Throughput (RPS) | P50 Latency | P95 Latency | SLA Budget |
+|---|---|---|---|---|
+| `GET /health` | 345.5 RPS | 14.96 ms | 35.96 ms | < 50 ms |
+| `GET /api/v1/services` | 489.7 RPS | 12.76 ms | 27.59 ms | < 100 ms |
+| `GET /api/v1/topology` | 357.1 RPS | 20.16 ms | 33.21 ms | < 120 ms |
+| `GET /api/v1/incidents` (55 rows) | 401.5 RPS | 17.75 ms | 32.68 ms | < 150 ms |
+| `GET /api/v1/incidents/{id}/blast-radius` | 406.6 RPS | 17.65 ms | 28.92 ms | < 150 ms |
+| `GET /api/v1/incidents/{id}/confidence` | 491.1 RPS | 12.46 ms | 21.93 ms | < 120 ms |
+| `GET /api/v1/incidents/{id}/report` | 274.3 RPS | 12.83 ms | 19.85 ms | < 200 ms |
+| `POST /api/v1/rag/search` (Qdrant) | 135.3 RPS | 25.26 ms | 40.71 ms | < 250 ms |
+| `POST /api/v1/analyze` (LangGraph) | 14.4 RPS | 234.71 ms | 280.44 ms | < 600 ms |
+| End-to-End `POST /investigate` | 3.1 RPS | 319.72 ms | 357.57 ms | < 800 ms |
+
+### Go Micro-Benchmarks (`golang:1.22-alpine`)
+- `DependencyGraph_Build_100Nodes`: **47.8 µs/op** (`39.8 KB/op`, `231 allocs`)
+- `DependencyGraph_BlastRadius_100Nodes`: **24.9 µs/op** (`11.5 KB/op`, `124 allocs`)
+- `ComputeConfidenceFromEvents_50Events`: **1.29 µs/op** (`304 B/op`, `3 allocs`)
+- `BuildTimeline_500Events`: **612.2 µs/op** (`411.1 KB/op`, `5005 allocs`)
+- `EvaluateLatencyRule`: **703.1 ns/op** (`88 B/op`, `4 allocs`)
+
+---
+
+## REST API Surface
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/health` | Liveness probe |
-| `GET` | `/ready` | Readiness probe (PostgreSQL & Redis) |
-| `GET` | `/metrics` | Prometheus metrics |
-| `GET` | `/api/v1/services` | List discovered services |
-| `GET` | `/api/v1/services/{id}` | Get service by UUID or name |
-| `GET` | `/api/v1/topology` | Get directed dependency graph |
-| `GET` | `/api/v1/incidents` | List incidents (`?status=&severity=&limit=&offset=`) |
-| `POST` | `/api/v1/incidents` | Create incident & queue investigation |
-| `GET` | `/api/v1/incidents/{id}` | Get incident details |
-| `GET` | `/api/v1/incidents/{id}/timeline` | Get reconstructed timeline |
-| `GET` | `/api/v1/incidents/{id}/hypotheses` | Get ranked root-cause hypotheses |
-| `GET` | `/api/v1/incidents/{id}/confidence` | Get weighted confidence score |
-| `GET` | `/api/v1/incidents/{id}/blast-radius` | Calculate transitive blast radius |
-| `GET` | `/api/v1/incidents/{id}/recommendations` | Get prioritized remediation actions |
-| `GET` | `/api/v1/incidents/{id}/report` | Get or generate Markdown/HTML/PDF report (`?format=markdown\|html\|pdf`) |
+| `GET` | `/health`, `/ready`, `/metrics` | Liveness, readiness (Postgres + Redis), Prometheus metrics |
+| `GET` / `POST` | `/api/v1/services`, `/api/v1/services/{id}` | Discovered services & upsert |
+| `GET` / `POST` | `/api/v1/topology` | Directed service dependency graph & BFS edges |
+| `GET` / `POST` | `/api/v1/baselines`, `/api/v1/baselines/{svc}/{metric}` | Rolling P50/P95/P99 latency & error baselines |
+| `GET` / `POST` / `PATCH` | `/api/v1/incidents`, `/api/v1/incidents/{id}` | List (`?status=&severity=&limit=&offset=`), create, update status |
+| `GET` / `POST` | `/api/v1/incidents/{id}/events`, `.../timeline` | Raw telemetry events & significance-scored timeline |
+| `POST` | `/api/v1/incidents/{id}/investigate` | Trigger asynchronous or immediate LangGraph investigation |
+| `GET` | `/api/v1/incidents/{id}/hypotheses` | Ranked root-cause hypotheses with grounded evidence |
+| `GET` | `/api/v1/incidents/{id}/confidence` | Deterministic 5-factor investigation confidence score |
+| `GET` | `/api/v1/incidents/{id}/blast-radius` | Transitive downstream impact radius via graph BFS |
+| `GET` | `/api/v1/incidents/{id}/recommendations` | Prioritized, risk-tagged remediation actions |
+| `GET` | `/api/v1/incidents/{id}/report` | Render report (`?format=markdown\|html\|pdf`) |
+| `GET` / `POST` | `/api/v1/evaluations/latest`, `/api/v1/evaluations/run` | Agentic AI precision, accuracy, hallucination & calibration metrics |
 
 ---
 
-## Development & Testing
+## Kubernetes Deployment (Single Mode + `-BypassNetwork`)
 
-```bash
-# Go API & Worker unit tests
-cd services/api && go test ./tests/... -v
-cd services/worker && go test ./tests/... -v
+Manifests live in [infrastructure/k8s](infrastructure/k8s/README.md) with a single clean Kustomize base—default-deny zero-trust `NetworkPolicy` + allowlisted Ingress (`http://incidentiq.local`), plus a `-BypassNetwork` flag when developers want open local testing:
 
-# Python AI Engine tests
-cd services/ai-engine && pytest tests/ -v
+```powershell
+# Normal zero-trust cluster deployment (only allowlisted Ingress endpoints exposed externally)
+.\scripts\start.ps1 -Runtime k8s
 
-# Integration tests (requires PostgreSQL)
-TEST_DATABASE_URL="postgres://incidentiq:incidentiq_secret@localhost:5432/incidentiq?sslmode=disable" \
-  go test ./services/api/tests/... -tags=integration -v
+# Dev testing mode: bypasses NetworkPolicies & forwards all ports to localhost (:3001, :8080, :8000, :3000, :16686, :9090, :6333)
+.\scripts\start.ps1 -Runtime k8s -BypassNetwork -Seed
+
+# Tear down cluster workloads (add -Clean to delete the incidentiq namespace & PVCs)
+.\scripts\stop.ps1 -Runtime k8s
+.\scripts\stop.ps1 -Runtime k8s -Clean
 ```
 
----
-
-## Kubernetes Deployment (Prod & Dev)
-
-Full Kustomize manifests live in [infrastructure/k8s](infrastructure/k8s/README.md):
-
-- **Production (`overlays/prod`)** — Zero-trust `NetworkPolicy` (`default-deny-all`), internal-only `ClusterIP` data/AI/worker tiers, and external allowlisted Ingress (`http://incidentiq.local`):
-  ```bash
-  kubectl apply -k infrastructure/k8s/overlays/prod
-  ```
-  - Allowed public URLs: `http://incidentiq.local/` (UI), `http://incidentiq.local/health`, `/ready`, `/api/v1/services`, `/api/v1/topology`, `/api/v1/incidents/*`, `/api/v1/evaluations/latest` (`/metrics`, `/api/v1/baselines`, `/api/v1/rag/ingest` return `403`).
-  - Internal cluster FQDNs: `api.incidentiq.svc.cluster.local:8080`, `worker.incidentiq.svc.cluster.local:8081`, `ai-engine.incidentiq.svc.cluster.local:8000`, `postgres.incidentiq.svc.cluster.local:5432`, `redis.incidentiq.svc.cluster.local:6379`, `qdrant.incidentiq.svc.cluster.local:6333`.
-
-- **Developer Testing (`overlays/dev`)** — Direct NodePorts + port-forwarding so all dev/seed/benchmark scripts work like normal:
-  ```bash
-  kubectl apply -k infrastructure/k8s/overlays/dev
-  ```
-  - **NodePort URLs**: Frontend `http://localhost:30301` · API `http://localhost:30080` · AI Engine `http://localhost:30800` · Grafana `http://localhost:30300`
-  - **Standard localhost ports** via `.\scripts\k8s-dev-portforward.ps1` (or `./scripts/k8s-dev-portforward.sh`): forwards all services to `:3001`, `:8080`, `:8000`, `:5432`, `:6379`, `:6333`, `:16686`, `:9090`, `:3000`. See [infrastructure/k8s/README.md](infrastructure/k8s/README.md) for the full FQDN & URL reference.
+See [infrastructure/k8s/README.md](infrastructure/k8s/README.md) for all allowed Ingress URLs, blocked `403` internal routes, and cluster FQDNs (`*.incidentiq.svc.cluster.local`).

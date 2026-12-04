@@ -1,40 +1,44 @@
 # IncidentIQ Kubernetes Deployment Guide
 
-IncidentIQ provides two Kustomize overlays on top of `infrastructure/k8s/base`:
-- **`overlays/prod`**: Zero-trust isolation (`NetworkPolicy` + allowlisted `Ingress`), HA replicas, and HPA autoscaling.
-- **`overlays/dev`**: Relaxed network policies + `NodePort` access + `port-forward` scripts so developers can test every service normally.
+IncidentIQ uses a single clean Kustomize layout in `infrastructure/k8s/` with zero-trust `NetworkPolicy` isolation by default and an explicit `-BypassNetwork` (`--bypass-network`) escape hatch for local developer testing.
 
 ---
 
-## 1. Production (`overlays/prod`) — FQDNs, URLs & Allowed Endpoints
+## 1. Deploy Cluster (Zero-Trust Default)
 
-Deploy:
-```bash
-kubectl apply -k infrastructure/k8s/overlays/prod
+```powershell
+# Direct Kustomize apply
+kubectl apply -k infrastructure/k8s
+
+# Or via the unified launcher (adds health waits + optional seed/eval/benchmark/logs)
+.\scripts\start.ps1 -Runtime k8s
 ```
 
 ### External Access (Allowed Endpoints Only via NGINX Ingress)
-Point your DNS or local `/etc/hosts` (`127.0.0.1 incidentiq.local`) to your Ingress Controller load balancer:
+Point your Ingress controller / `/etc/hosts` (`127.0.0.1 incidentiq.local`) to the cluster Ingress. Only explicitly allowlisted routes are exposed outside the cluster:
 
-| Endpoint / URL | Target Service | Access | Purpose |
+| Public URL | Upstream Service | Access | Purpose |
 |---|---|---|---|
-| `http://incidentiq.local/` | `frontend:80` | **Public (Allowed)** | React.js IncidentIQ UI |
-| `http://incidentiq.local/health` | `api:8080` | **Public (Allowed)** | API Liveness probe |
-| `http://incidentiq.local/ready` | `api:8080` | **Public (Allowed)** | API Readiness probe (Postgres + Redis) |
-| `http://incidentiq.local/api/v1/services` | `api:8080` | **Public (Allowed)** | Discovered microservices |
-| `http://incidentiq.local/api/v1/topology` | `api:8080` | **Public (Allowed)** | Service dependency graph |
-| `http://incidentiq.local/api/v1/incidents` | `api:8080` | **Public (Allowed)** | Incidents, timelines, hypotheses, blast radius, reports |
-| `http://incidentiq.local/api/v1/evaluations/latest` | `api:8080` | **Public (Allowed)** | Latest AI evaluation metrics |
-| `/metrics`, `/api/v1/baselines`, `/api/v1/rag/ingest` | — | **Blocked (`403`)** | Internal telemetry & ingestion only |
-| `ai-engine`, `worker`, `postgres`, `redis`, `qdrant`, `jaeger`, `prometheus`, `grafana`, `otel-collector` | `ClusterIP` | **Internal Only** | Protected by `default-deny-all` + least-privilege `NetworkPolicy` |
+| `http://incidentiq.local/` | `frontend:80` | **Allowed** | React 18 UI |
+| `http://incidentiq.local/health` | `api:8080` | **Allowed** | Liveness probe |
+| `http://incidentiq.local/ready` | `api:8080` | **Allowed** | Readiness probe (Postgres + Redis) |
+| `http://incidentiq.local/api/v1/services` | `api:8080` | **Allowed** | Discovered services |
+| `http://incidentiq.local/api/v1/topology` | `api:8080` | **Allowed** | Dependency graph |
+| `http://incidentiq.local/api/v1/incidents` | `api:8080` | **Allowed** | Incidents, timelines, hypotheses, blast radius, reports |
+| `http://incidentiq.local/api/v1/evaluations/latest` | `api:8080` | **Allowed** | Latest AI evaluation metrics |
+| `/api/v1/baselines`, `/api/v1/rag/ingest` | — | **Blocked (`403`)** | Internal telemetry & ingestion routes |
+| `/metrics`, `ai-engine`, `worker`, `postgres`, `redis`, `qdrant`, `jaeger`, `prometheus`, `grafana` | `ClusterIP` | **Internal Only** | Protected by `default-deny-all` + per-pod `NetworkPolicy` |
 
-### Internal Cluster FQDNs (Pod-to-Pod Only)
-| Service | Kubernetes Internal FQDN | Port(s) |
+---
+
+## 2. Internal Cluster FQDNs (Pod-to-Pod)
+
+| Service | Internal Cluster FQDN | Port(s) |
 |---|---|---|
+| React Frontend | `frontend.incidentiq.svc.cluster.local` | `80` |
 | Go API | `api.incidentiq.svc.cluster.local` | `8080` |
 | Go Worker | `worker.incidentiq.svc.cluster.local` | `8081` |
 | Python AI Engine | `ai-engine.incidentiq.svc.cluster.local` | `8000` |
-| React Frontend | `frontend.incidentiq.svc.cluster.local` | `80` |
 | PostgreSQL | `postgres.incidentiq.svc.cluster.local` | `5432` |
 | Redis | `redis.incidentiq.svc.cluster.local` | `6379` |
 | Qdrant | `qdrant.incidentiq.svc.cluster.local` | `6333`, `6334` |
@@ -45,61 +49,40 @@ Point your DNS or local `/etc/hosts` (`127.0.0.1 incidentiq.local`) to your Ingr
 
 ---
 
-## 2. Developer Testing (`overlays/dev`) — FQDNs & URLs
+## 3. Developer Testing Mode (`-BypassNetwork`)
 
-Deploy on Docker Desktop Kubernetes, `kind`, or `minikube`:
+When a developer needs direct local access to databases, Qdrant, Grafana, Jaeger, or AI Engine endpoints (or to run `seed.py` / `benchmark.py` locally), use `-BypassNetwork`:
+
+```powershell
+# Stop Docker Compose first if ports 3000/3001/8000/8080 are bound there:
+.\scripts\stop.ps1
+
+# Apply manifests, remove NetworkPolicies for open testing, port-forward all services, and seed data:
+.\scripts\start.ps1 -Runtime k8s -BypassNetwork -Seed
+```
+
+Or on Linux/macOS:
 ```bash
-# If using kind, ensure local images are loaded into the cluster first:
-# kind load docker-image incidentiq-api:latest incidentiq-worker:latest incidentiq-ai-engine:latest incidentiq-frontend:latest
-
-kubectl apply -k infrastructure/k8s/overlays/dev
-kubectl -n incidentiq get pods -w
+./scripts/start.sh --runtime k8s --bypass-network --seed
 ```
 
-### Option A: Direct NodePort URLs (Standard VMs / Minikube)
-| Service | Dev NodePort URL | Cluster FQDN |
-|---|---|---|
-| **React UI (Frontend)** | `http://localhost:30301` | `frontend.incidentiq.svc.cluster.local:80` |
-| **Go API** | `http://localhost:30080` | `api.incidentiq.svc.cluster.local:8080` |
-| **Python AI Engine** | `http://localhost:30800` | `ai-engine.incidentiq.svc.cluster.local:8000` |
-| **Grafana** | `http://localhost:30300` (`admin`/`admin`) | `grafana.incidentiq.svc.cluster.local:3000` |
+Once `-BypassNetwork` (or `-PortForward`) is active, every service is reachable on standard `localhost` ports (`:3001` UI, `:8080` API, `:8081` Worker, `:8000` AI Engine, `:3000` Grafana, `:16686` Jaeger, `:9090` Prometheus, `:6333` Qdrant, `:5432` Postgres, `:6379` Redis).
 
-> **Docker Desktop (`desktop-control-plane`) / `kind` note**: Because the Kubernetes node itself runs inside a Docker bridge container (`172.18.0.x`), `NodePort` binds to the node container IP rather than Windows `localhost`. Use **Option B (`port-forward`)** below on Docker Desktop / `kind`.
-
-### Option B: Standard Localhost Ports (Recommended for Docker Desktop / `kind`)
-If you previously ran Docker Compose, stop it first (`docker compose down`) so ports `3000`/`3001`/`8000`/`8080` are free, then run:
+To restore zero-trust `NetworkPolicy` isolation at any time:
 ```powershell
-.\scripts\k8s-dev-portforward.ps1   # Windows PowerShell
-# or: ./scripts/k8s-dev-portforward.sh
-```
-Once forwarded, all tools work identically to Docker Compose:
-- **React UI**: `http://localhost:3001`
-- **Go API**: `http://localhost:8080` (OpenAPI: `/health`, `/ready`, `/api/v1/*`)
-- **Python AI Engine**: `http://localhost:8000`
-- **Jaeger UI**: `http://localhost:16686`
-- **Prometheus**: `http://localhost:9090`
-- **Grafana**: `http://localhost:3000` (`admin` / `admin`)
-- **Qdrant Dashboard**: `http://localhost:6333/dashboard`
-- **PostgreSQL / Redis**: `localhost:5432` / `localhost:6379`
-
-```powershell
-# Seed 55 sample incidents + RAG docs into the K8s cluster
-python scripts/seed.py
-
-# Run live performance & SLA benchmark suite against K8s
-python scripts/benchmark.py --strict
+kubectl apply -f infrastructure/k8s/security.yaml
 ```
 
 ---
 
-## 3. Verification & Troubleshooting
-```bash
-# Check pod health
-kubectl -n incidentiq get pods,svc,ingress
+## 4. Stop & Cleanup
 
-# Inspect pod logs
-kubectl -n incidentiq logs deploy/api
-kubectl -n incidentiq logs deploy/worker
-kubectl -n incidentiq logs deploy/ai-engine
+```powershell
+# Scale workloads down to 0 (preserves Postgres & Qdrant PVCs)
+.\scripts\stop.ps1 -Runtime k8s
+
+# Delete the entire incidentiq namespace and PVCs
+.\scripts\stop.ps1 -Runtime k8s -Clean
 ```
-> **Note on `runAsNonRoot`**: All backend manifests specify numeric `runAsUser: 100` and `runAsGroup: 101` matching `uid=100(appuser) gid=101(appgroup)` in the images so Kubernetes `runAsNonRoot: true` verification passes cleanly without `CreateContainerConfigError`.
+
+> **Note on `runAsNonRoot`**: Backend deployments explicitly configure `runAsUser: 100` and `runAsGroup: 101` (`fsGroup: 101`) matching `uid=100(appuser) gid=101(appgroup)` inside the Alpine/Debian containers so `runAsNonRoot: true` admission passes without `CreateContainerConfigError`.

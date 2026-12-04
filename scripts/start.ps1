@@ -1,0 +1,141 @@
+<#
+.SYNOPSIS
+  Unified IncidentIQ launcher for Docker Compose or Kubernetes.
+
+.EXAMPLES
+  .\scripts\start.ps1                                 # Start Docker stack (normal)
+  .\scripts\start.ps1 -ColdStart -Build               # Wipe state, rebuild, boot empty
+  .\scripts\start.ps1 -Seed -Eval -Benchmark          # Start, seed 55 incidents + RAG, run AI evals & perf benchmarks
+  .\scripts\start.ps1 -Logs                           # Start and tail live service logs
+  .\scripts\start.ps1 -Runtime k8s -BypassNetwork     # Deploy K8s, bypass NetworkPolicies & port-forward for dev testing
+#>
+param(
+    [ValidateSet("docker", "k8s")]
+    [string]$Runtime = "docker",
+    [switch]$Build,
+    [switch]$Seed,
+    [switch]$ColdStart,
+    [switch]$BypassNetwork,
+    [switch]$PortForward,
+    [switch]$Eval,
+    [switch]$Benchmark,
+    [switch]$Logs
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $RepoRoot
+
+function Wait-Endpoint([string]$Name, [string]$Url, [int]$TimeoutSec = 90) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $resp = Invoke-WebRequest -Uri $Url -TimeoutSec 3 -UseBasicParsing
+            if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 300) {
+                Write-Host "[OK]   $Name ($Url)" -ForegroundColor Green
+                return $true
+            }
+        } catch { }
+        Start-Sleep -Seconds 2
+    }
+    Write-Host "[FAIL] $Name timed out ($Url)" -ForegroundColor Red
+    return $false
+}
+
+$pfJobs = @()
+try {
+    if ($Runtime -eq "docker") {
+        if ($ColdStart) {
+            Write-Host "Cold start requested: wiping existing Docker volumes..." -ForegroundColor Yellow
+            docker compose down -v --remove-orphans
+        }
+        $upArgs = @("compose", "up", "-d")
+        if ($Build) { $upArgs += "--build" }
+        & docker @upArgs
+
+        Write-Host "`nChecking service health..." -ForegroundColor Cyan
+        $ok = $true
+        $ok = (Wait-Endpoint "API" "http://localhost:8080/health" 90) -and $ok
+        $ok = (Wait-Endpoint "Worker" "http://localhost:8081/health" 60) -and $ok
+        $ok = (Wait-Endpoint "AI Engine" "http://localhost:8000/health" 90) -and $ok
+        $ok = (Wait-Endpoint "Frontend" "http://localhost:3001/" 60) -and $ok
+        $ok = (Wait-Endpoint "Jaeger" "http://localhost:16686" 60) -and $ok
+        $ok = (Wait-Endpoint "Prometheus" "http://localhost:9090/-/healthy" 60) -and $ok
+        $ok = (Wait-Endpoint "Grafana" "http://localhost:3000/api/health" 60) -and $ok
+        $ok = (Wait-Endpoint "Qdrant" "http://localhost:6333/healthz" 60) -and $ok
+        if (-not $ok) { throw "One or more services failed health checks." }
+    }
+    else {
+        if ($ColdStart) {
+            Write-Host "Cold start requested: recreating incidentiq namespace..." -ForegroundColor Yellow
+            kubectl delete namespace incidentiq --ignore-not-found
+        }
+        if ($Build) {
+            docker compose build api worker ai-engine frontend
+        }
+        kubectl apply -k infrastructure/k8s
+
+        if ($BypassNetwork) {
+            Write-Host "Bypassing Kubernetes NetworkPolicies for dev testing..." -ForegroundColor Yellow
+            kubectl -n incidentiq delete networkpolicy --all --ignore-not-found
+            $PortForward = $true
+        }
+
+        Write-Host "Waiting for Kubernetes deployments..." -ForegroundColor Cyan
+        kubectl -n incidentiq rollout status deploy/api deploy/worker deploy/ai-engine deploy/frontend --timeout=120s
+        kubectl -n incidentiq get pods
+
+        if ($PortForward) {
+            $forwards = @(
+                "svc/api 8080:8080", "svc/worker 8081:8081", "svc/ai-engine 8000:8000",
+                "svc/frontend 3001:80", "svc/postgres 5432:5432", "svc/redis 6379:6379",
+                "svc/qdrant 6333:6333", "svc/jaeger 16686:16686", "svc/prometheus 9090:9090", "svc/grafana 3000:3000"
+            )
+            foreach ($fw in $forwards) {
+                $parts = $fw -split " "
+                $pfJobs += Start-Job -ScriptBlock { param($s, $p) kubectl -n incidentiq port-forward $s $p } -ArgumentList $parts[0], $parts[1]
+            }
+            Start-Sleep -Seconds 3
+            Wait-Endpoint "API (port-forward)" "http://localhost:8080/health" 30 | Out-Null
+        }
+    }
+
+    if ($Seed -and -not $ColdStart) {
+        Write-Host "`nSeeding 55 sample incidents, topology, and Qdrant RAG docs..." -ForegroundColor Cyan
+        python scripts/seed.py
+        try { python scripts/generate-traces.py } catch { Write-Host "Trace generator skipped (install opentelemetry-sdk if needed)" -ForegroundColor Yellow }
+    }
+
+    if ($Eval) {
+        Write-Host "`nRunning Agentic AI Evaluations..." -ForegroundColor Cyan
+        if ($Runtime -eq "docker") {
+            docker compose exec -T -e QDRANT_URL=http://qdrant:6333 ai-engine python -m evaluations.eval_hypotheses --dataset golden --with-rag
+        } else {
+            kubectl -n incidentiq exec deploy/ai-engine -- python -m evaluations.eval_hypotheses --dataset golden --with-rag
+        }
+    }
+
+    if ($Benchmark) {
+        Write-Host "`nRunning Performance & Efficiency Benchmark..." -ForegroundColor Cyan
+        python scripts/benchmark.py --strict
+    }
+
+    if ($Logs) {
+        Write-Host "`nStreaming logs (Ctrl+C to exit)..." -ForegroundColor Cyan
+        if ($Runtime -eq "docker") {
+            docker compose logs -f api worker ai-engine frontend
+        } else {
+            kubectl -n incidentiq logs -f -l "app in (api,worker,ai-engine,frontend)" --max-log-requests=10
+        }
+    } elseif ($pfJobs.Count -gt 0) {
+        Write-Host "`nKubernetes port-forwards active on localhost (:3001, :8080, :8000, :3000, :16686, :9090, :6333). Press Ctrl+C to stop." -ForegroundColor Green
+        Wait-Job -Job $pfJobs | Out-Null
+    }
+}
+finally {
+    if ($pfJobs.Count -gt 0) {
+        $pfJobs | Stop-Job -ErrorAction SilentlyContinue
+        $pfJobs | Remove-Job -ErrorAction SilentlyContinue
+    }
+    Pop-Location
+}
