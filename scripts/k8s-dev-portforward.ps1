@@ -11,7 +11,8 @@ $forwards = @(
     "svc/qdrant 6333:6333",
     "svc/jaeger 16686:16686",
     "svc/prometheus 9090:9090",
-    "svc/grafana 3000:3000"
+    "svc/grafana 3000:3000",
+    "svc/frontend 3001:80"
 )
 
 $jobs = @()

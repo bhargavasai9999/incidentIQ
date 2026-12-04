@@ -33,6 +33,36 @@ spec:
         - protocol: TCP
           port: 53
 ---
+# Frontend: accepts external traffic from ingress-nginx and forwards /api to api:8080
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-policy
+  namespace: incidentiq
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 80
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - protocol: TCP
+          port: 8080
+---
 # API: accepts external traffic ONLY from ingress-nginx (or frontend pod) and worker pod
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
