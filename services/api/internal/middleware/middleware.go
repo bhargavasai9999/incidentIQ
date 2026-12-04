@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"runtime/debug"
 	"strconv"
@@ -45,12 +46,28 @@ var (
 
 type statusRecorder struct {
 	http.ResponseWriter
-	status int
+	status      int
+	startedAt   time.Time
+	wroteHeader bool
+}
+
+func (sr *statusRecorder) stampLatency() {
+	if !sr.wroteHeader && !sr.startedAt.IsZero() {
+		ms := float64(time.Since(sr.startedAt).Microseconds()) / 1000.0
+		sr.ResponseWriter.Header().Set("X-Response-Time-Ms", fmt.Sprintf("%.2f", ms))
+		sr.wroteHeader = true
+	}
 }
 
 func (sr *statusRecorder) WriteHeader(code int) {
 	sr.status = code
+	sr.stampLatency()
 	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (sr *statusRecorder) Write(b []byte) (int, error) {
+	sr.stampLatency()
+	return sr.ResponseWriter.Write(b)
 }
 
 // Chain applies middlewares around h in the order provided (first runs outermost).
@@ -121,7 +138,7 @@ func RequestLogger(logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, startedAt: start}
 			next.ServeHTTP(rec, r)
 
 			reqID, _ := r.Context().Value(RequestIDKey).(string)
@@ -142,7 +159,7 @@ func Metrics() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, startedAt: start}
 			next.ServeHTTP(rec, r)
 
 			route := r.URL.Path

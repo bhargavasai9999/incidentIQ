@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: incidentiq-config
+  namespace: incidentiq
+data:
+  ENVIRONMENT: "production"
+  LOG_LEVEL: "info"
+  PORT: "8080"
+  WORKER_PORT: "8081"
+  REDIS_URL: "redis://redis.incidentiq.svc.cluster.local:6379"
+  QDRANT_URL: "http://qdrant.incidentiq.svc.cluster.local:6333"
+  JAEGER_URL: "http://jaeger.incidentiq.svc.cluster.local:16686"
+  JAEGER_ENDPOINT: "otel-collector.incidentiq.svc.cluster.local:4317"
+  PROMETHEUS_URL: "http://prometheus.incidentiq.svc.cluster.local:9090"
+  AI_ENGINE_URL: "http://ai-engine.incidentiq.svc.cluster.local:8000"
+  API_URL: "http://api.incidentiq.svc.cluster.local:8080"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.incidentiq.svc.cluster.local:4318"

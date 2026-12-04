@@ -1,4 +1,4 @@
-.PHONY: build up down ps logs api-logs worker-logs test test-integration migrate seed clean help
+.PHONY: build up down ps logs api-logs worker-logs test test-integration eval benchmark migrate seed clean help
 
 build:
 	docker compose build
@@ -28,6 +28,12 @@ test:
 
 test-integration:
 	cd services/api && go test ./tests/... -tags=integration -v
+
+eval:
+	docker compose exec -T -e QDRANT_URL=http://qdrant:6333 ai-engine python -m evaluations.eval_hypotheses --dataset golden --with-rag
+
+benchmark:
+	python scripts/benchmark.py --strict
 
 migrate:
 	docker compose exec -T postgres psql -U incidentiq -d incidentiq -f /dev/stdin < services/api/migrations/001_create_services.up.sql

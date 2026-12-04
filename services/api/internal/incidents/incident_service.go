@@ -175,7 +175,8 @@ func (s *IncidentService) GetBlastRadius(ctx context.Context, incidentID uuid.UU
 
 // GetConfidenceScore evaluates evidence completeness using the deterministic weighted rubric.
 func (s *IncidentService) GetConfidenceScore(ctx context.Context, incidentID uuid.UUID) (*models.ConfidenceScore, error) {
-	if _, err := s.incidentRepo.GetIncident(ctx, incidentID); err != nil {
+	inc, err := s.incidentRepo.GetIncident(ctx, incidentID)
+	if err != nil {
 		return nil, err
 	}
 	events, err := s.incidentRepo.GetEvents(ctx, incidentID)
@@ -184,7 +185,9 @@ func (s *IncidentService) GetConfidenceScore(ctx context.Context, incidentID uui
 	}
 
 	score := ComputeConfidenceFromEvents(events)
-	_ = s.incidentRepo.UpdateConfidence(ctx, incidentID, score.Overall)
+	if inc.Confidence != score.Overall {
+		_ = s.incidentRepo.UpdateConfidence(ctx, incidentID, score.Overall)
+	}
 	return score, nil
 }
 
