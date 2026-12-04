@@ -52,6 +52,10 @@ coverage.xml
 .docker/
 docker-compose.override.yml
 
+# ------ Node / Frontend ------
+node_modules/
+services/frontend/dist/
+
 # ------ Environment & Secrets ------
 .env
 .env.*
