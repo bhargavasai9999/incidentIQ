@@ -133,9 +133,11 @@ services:
       JAEGER_ENDPOINT: otel-collector:4317
       PROMETHEUS_URL: http://prometheus:9090
       AI_ENGINE_URL: http://ai-engine:8000
-      PORT: "8080"
-      LOG_LEVEL: info
-      ENVIRONMENT: production
+      PORT: ${PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      WORKER_COUNT: ${WORKER_COUNT:-5}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30s}
     depends_on:
       postgres:
         condition: service_healthy
@@ -170,8 +172,11 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       AI_ENGINE_URL: http://ai-engine:8000
       API_URL: http://api:8080
-      PORT: "8081"
-      LOG_LEVEL: info
+      PORT: ${WORKER_PORT:-8081}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ERROR_RATE_THRESHOLD: ${ERROR_RATE_THRESHOLD:-0.05}
+      LATENCY_ANOMALY_MULTIPLIER: ${LATENCY_ANOMALY_MULTIPLIER:-3.0}
+      RESOURCE_SATURATION_THRESHOLD: ${RESOURCE_SATURATION_THRESHOLD:-0.90}
     depends_on:
       postgres:
         condition: service_healthy
@@ -203,9 +208,17 @@ services:
       REDIS_URL: redis://redis:6379
       API_URL: http://api:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.5-flash,gemini-flash-latest}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      LOG_LEVEL: info
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_FALLBACK_MODELS: ${OPENAI_FALLBACK_MODELS:-gpt-4o}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-1}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-15}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       qdrant:
         condition: service_started

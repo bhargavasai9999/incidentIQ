@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import os
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -12,8 +11,9 @@ from fastapi import FastAPI, HTTPException, Request
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
-from agents.hypothesis_agent import HypothesisAgent, build_default_llm
+from agents.hypothesis_agent import HypothesisAgent, build_llm_candidates
 from agents.recommendation_agent import RecommendationAgent
+from config import load_settings
 from evaluations.evaluator import AIEvaluator, LATEST_REPORT_PATH
 from rag.rag_engine import RAGEngine
 from reports.report_generator import ReportGenerator
@@ -26,22 +26,31 @@ state_store: dict[str, Any] = {}
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    qdrant_url = os.getenv("QDRANT_URL", "http://localhost:6333")
-    rag = RAGEngine(qdrant_url=qdrant_url)
-    llm = build_default_llm()
-    hyp_agent = HypothesisAgent(llm=llm)
+    settings = load_settings()
+    rag = RAGEngine(qdrant_url=settings.qdrant_url)
+    llm_candidates = build_llm_candidates(settings)
+    primary_llm = llm_candidates[0][1] if llm_candidates else None
+    fallback_llms = [item[1] for item in llm_candidates[1:]]
+    hyp_agent = HypothesisAgent(llm=primary_llm, fallback_llms=fallback_llms)
     rec_agent = RecommendationAgent()
     rep_gen = ReportGenerator()
     workflow = create_investigation_workflow(rag, hyp_agent, rec_agent, rep_gen)
     evaluator = AIEvaluator(rag_engine=rag, hypothesis_agent=hyp_agent, recommendation_agent=rec_agent)
 
+    state_store["settings"] = settings
     state_store["rag"] = rag
     state_store["hyp_agent"] = hyp_agent
     state_store["rec_agent"] = rec_agent
     state_store["rep_gen"] = rep_gen
     state_store["workflow"] = workflow
     state_store["evaluator"] = evaluator
-    logger.info("ai_engine_started", qdrant_url=qdrant_url, llm_enabled=llm is not None)
+    logger.info(
+        "ai_engine_started",
+        qdrant_url=settings.qdrant_url,
+        llm_provider=settings.llm_provider,
+        llm_models=[label for label, _ in llm_candidates],
+        llm_enabled=primary_llm is not None,
+    )
     yield
     state_store.clear()
 

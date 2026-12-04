@@ -1,0 +1,432 @@
+{
+  "info": {
+    "_postman_id": "a7f2b4b1-71d2-4d30-9f5c-88e9b2d30101",
+    "name": "IncidentIQ — API & AI Engine",
+    "description": "Complete Postman collection for IncidentIQ (Go REST API on :8080 and Python LangGraph + Qdrant AI Engine on :8000). Run 'List Services' or 'List Incidents' / 'Create Incident' first to auto-populate {{service_id}} and {{incident_id}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "api_url", "value": "http://localhost:8080", "type": "string" },
+    { "key": "ai_engine_url", "value": "http://localhost:8000", "type": "string" },
+    { "key": "incident_id", "value": "", "type": "string" },
+    { "key": "service_id", "value": "payment-service", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01. Health & Observability",
+      "item": [
+        {
+          "name": "API Liveness",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/health"
+          }
+        },
+        {
+          "name": "API Readiness (Postgres & Redis)",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/ready"
+          }
+        },
+        {
+          "name": "API Prometheus Metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/metrics"
+          }
+        },
+        {
+          "name": "AI Engine Health",
+          "request": {
+            "method": "GET",
+            "url": "{{ai_engine_url}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Services, Topology & Baselines",
+      "item": [
+        {
+          "name": "List Discovered Services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (Array.isArray(data) && data.length > 0 && data[0].id) {",
+                  "  pm.collectionVariables.set('service_id', data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/services"
+          }
+        },
+        {
+          "name": "Upsert Service",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"payment-service\",\n  \"display_name\": \"Payment Service\",\n  \"description\": \"Handles checkout charges and card settlements\",\n  \"team\": \"payments-core\",\n  \"tier\": 1,\n  \"metadata\": {\n    \"language\": \"go\",\n    \"repo\": \"github.com/bhargavasai9999/incidentIQ\"\n  }\n}"
+            },
+            "url": "{{api_url}}/api/v1/services"
+          }
+        },
+        {
+          "name": "Get Service by ID or Name",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/services/{{service_id}}"
+          }
+        },
+        {
+          "name": "Get Dependency Topology Graph",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/topology"
+          }
+        },
+        {
+          "name": "Upsert Service Dependency Edge",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_service\": \"order-service\",\n  \"target_service\": \"payment-service\",\n  \"protocol\": \"grpc\",\n  \"call_count\": 15420,\n  \"error_count\": 42,\n  \"avg_latency_ms\": 18.4\n}"
+            },
+            "url": "{{api_url}}/api/v1/topology"
+          }
+        },
+        {
+          "name": "Upsert Metric Baseline",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_name\": \"payment-service\",\n  \"metric_name\": \"http_latency_p95_ms\",\n  \"p50\": 22.4,\n  \"p95\": 68.0,\n  \"p99\": 115.2,\n  \"mean\": 31.8,\n  \"stddev\": 18.5,\n  \"min_val\": 4.1,\n  \"max_val\": 210.0,\n  \"sample_count\": 12000,\n  \"window_hours\": 24\n}"
+            },
+            "url": "{{api_url}}/api/v1/baselines"
+          }
+        },
+        {
+          "name": "Get Metric Baseline",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/baselines/payment-service/http_latency_p95_ms"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Incidents & Investigation Lifecycle",
+      "item": [
+        {
+          "name": "List Incidents",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (Array.isArray(data) && data.length > 0 && data[0].id) {",
+                  "  pm.collectionVariables.set('incident_id', data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{api_url}}/api/v1/incidents?limit=20&offset=0",
+              "host": ["{{api_url}}"],
+              "path": ["api", "v1", "incidents"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" },
+                { "key": "status", "value": "investigating", "disabled": true },
+                { "key": "severity", "value": "critical", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const inc = pm.response.json();",
+                  "if (inc && inc.id) {",
+                  "  pm.collectionVariables.set('incident_id', inc.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Payment service latency spike and Postgres pool exhaustion\",\n  \"description\": \"P95 latency crossed 1800ms immediately after payment-service v2.4.1 rollout; 503 errors observed at api-gateway.\",\n  \"severity\": \"critical\",\n  \"affected_services\": [\"payment-service\", \"order-service\"]\n}"
+            },
+            "url": "{{api_url}}/api/v1/incidents"
+          }
+        },
+        {
+          "name": "Get Incident by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}"
+          }
+        },
+        {
+          "name": "Update Incident Status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"investigating\"\n}"
+            },
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}"
+          }
+        },
+        {
+          "name": "Add Incident Telemetry Event",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"metrics\",\n  \"event_type\": \"latency_anomaly\",\n  \"severity\": \"critical\",\n  \"payload\": {\n    \"service\": \"payment-service\",\n    \"p95_latency_ms\": 1840,\n    \"baseline_p95_ms\": 68,\n    \"postgres_active_connections\": 100,\n    \"postgres_max_connections\": 100\n  }\n}"
+            },
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/events"
+          }
+        },
+        {
+          "name": "Get Incident Events",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/events"
+          }
+        },
+        {
+          "name": "Add Timeline Event",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timestamp\": \"2026-12-04T17:15:00Z\",\n  \"description\": \"Deployment v2.4.1 rolled out to payment-service with unindexed settlement query\",\n  \"source\": \"deployments\",\n  \"event_type\": \"deployment\",\n  \"significance\": 9,\n  \"metadata\": {\n    \"version\": \"v2.4.1\",\n    \"commit\": \"a1b2c3d\"\n  }\n}"
+            },
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/timeline"
+          }
+        },
+        {
+          "name": "Get Reconstructed Timeline",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/timeline"
+          }
+        },
+        {
+          "name": "Trigger Full AI Investigation",
+          "request": {
+            "method": "POST",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/investigate"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Root Cause, Confidence, Blast Radius & Reports",
+      "item": [
+        {
+          "name": "Get Ranked Hypotheses",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/hypotheses"
+          }
+        },
+        {
+          "name": "Get Confidence Score Breakdown",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/confidence"
+          }
+        },
+        {
+          "name": "Get Topology Blast Radius",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/blast-radius"
+          }
+        },
+        {
+          "name": "Get Prioritized Recommendations",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/recommendations"
+          }
+        },
+        {
+          "name": "Get Report (Markdown)",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/report?format=markdown"
+          }
+        },
+        {
+          "name": "Get Report (HTML)",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/report?format=html"
+          }
+        },
+        {
+          "name": "Download Report (PDF)",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/incidents/{{incident_id}}/report?format=pdf&download=true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. AI Engine Direct (LangGraph & Qdrant RAG)",
+      "item": [
+        {
+          "name": "Run Full 7-Node LangGraph Analysis",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"incident_id\": \"inc-demo-001\",\n  \"incident\": {\n    \"incident_number\": 101,\n    \"title\": \"Payment service P95 latency > 1800ms after v2.4.1 release\",\n    \"severity\": \"critical\",\n    \"affected_services\": [\"payment-service\", \"order-service\"]\n  },\n  \"events\": [\n    {\n      \"source\": \"deployments\",\n      \"event_type\": \"deployment\",\n      \"payload\": { \"service\": \"payment-service\", \"version\": \"v2.4.1\" }\n    },\n    {\n      \"source\": \"metrics\",\n      \"event_type\": \"latency_anomaly\",\n      \"payload\": { \"p95_ms\": 1840, \"postgres_pool_usage\": \"100%\" }\n    },\n    {\n      \"source\": \"traces\",\n      \"event_type\": \"error_spike\",\n      \"payload\": { \"status\": 503, \"error_rate\": 0.18 }\n    }\n  ],\n  \"timeline\": [\n    {\n      \"timestamp\": \"2026-12-04T17:10:00Z\",\n      \"source\": \"deployments\",\n      \"description\": \"Deployed payment-service v2.4.1\",\n      \"significance\": 9\n    },\n    {\n      \"timestamp\": \"2026-12-04T17:12:00Z\",\n      \"source\": \"metrics\",\n      \"description\": \"Postgres connection pool reached 100/100 active connections\",\n      \"significance\": 10\n    }\n  ]\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/analyze"
+          }
+        },
+        {
+          "name": "Generate Root-Cause Hypotheses",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"incident\": {\n    \"title\": \"Postgres connection pool exhaustion on payment-service\",\n    \"severity\": \"critical\",\n    \"affected_services\": [\"payment-service\"]\n  },\n  \"events\": [\n    {\n      \"source\": \"metrics\",\n      \"event_type\": \"latency_anomaly\",\n      \"payload\": { \"p95_ms\": 1920, \"postgres_pool\": \"100%\", \"wait_ms\": 1500 }\n    },\n    {\n      \"source\": \"traces\",\n      \"event_type\": \"error_spike\",\n      \"payload\": { \"status\": 503, \"span\": \"pgx.Acquire\" }\n    }\n  ],\n  \"rag_results\": [\n    {\n      \"collection\": \"runbooks\",\n      \"score\": 0.92,\n      \"document\": \"Increase pgx max pool size and verify slow query locks on pg_stat_activity.\"\n    }\n  ]\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/hypotheses"
+          }
+        },
+        {
+          "name": "Generate Prioritized Recommendations",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hypotheses\": [\n    {\n      \"hypothesis\": \"Database saturation / connection pool exhaustion\",\n      \"confidence\": 0.92,\n      \"evidence\": [\"metrics/latency_anomaly: postgres_pool 100%\"]\n    },\n    {\n      \"hypothesis\": \"Deployment-induced regression\",\n      \"confidence\": 0.85,\n      \"evidence\": [\"deployments/deployment: v2.4.1\"]\n    }\n  ],\n  \"rag_results\": [\n    {\n      \"collection\": \"runbooks\",\n      \"score\": 0.91,\n      \"document\": \"Roll back recent release if P95 spikes within 15m of rollout.\"\n    }\n  ]\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/recommendations"
+          }
+        },
+        {
+          "name": "Render Custom Report",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"incident\": {\n    \"id\": \"inc-demo-001\",\n    \"incident_number\": 101,\n    \"title\": \"Payment DB Pool Exhaustion\",\n    \"severity\": \"critical\",\n    \"status\": \"investigating\",\n    \"affected_services\": [\"payment-service\", \"order-service\"],\n    \"confidence\": 88.0\n  },\n  \"timeline\": [\n    {\n      \"timestamp\": \"2026-12-04T17:10:00Z\",\n      \"source\": \"deployments\",\n      \"description\": \"Rolled out payment-service v2.4.1\",\n      \"significance\": 9\n    }\n  ],\n  \"hypotheses\": [\n    {\n      \"hypothesis\": \"Database saturation / connection pool exhaustion\",\n      \"confidence\": 0.92,\n      \"reasoning\": \"100% pool saturation correlated with v2.4.1 deploy\"\n    }\n  ],\n  \"recommendations\": [\n    {\n      \"recommendation\": \"Roll back payment-service to v2.4.0 and inspect pg_stat_activity\",\n      \"risk\": \"low\",\n      \"priority\": 1,\n      \"confidence\": 0.91\n    }\n  ],\n  \"blast_radius\": {\n    \"affected_services\": [\"api-gateway\", \"order-service\", \"payment-service\"],\n    \"impact_score\": 75.0\n  },\n  \"confidence\": {\n    \"overall\": 88.0,\n    \"breakdown\": { \"traces\": 30.0, \"metrics\": 25.0, \"deployments\": 20.0, \"knowledge_base\": 13.0 }\n  },\n  \"format\": \"markdown\"\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/reports"
+          }
+        },
+        {
+          "name": "Ingest Document into Qdrant RAG",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collection\": \"runbooks\",\n  \"text\": \"Payment Service Postgres Connection Pool Runbook: When pgx wait_ms > 500ms or active connections hit 100%, check pg_stat_activity for idle-in-transaction locks and roll back any recent payment-service release.\",\n  \"metadata\": {\n    \"service\": \"payment-service\",\n    \"doc_type\": \"runbook\",\n    \"source\": \"payment-db-pool.md\"\n  }\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/rag/ingest"
+          }
+        },
+        {
+          "name": "Search Qdrant RAG Knowledge Base",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"postgres connection pool exhaustion payment service timeout\",\n  \"collection\": \"runbooks\",\n  \"limit\": 5\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/rag/search"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Agentic AI Evaluations",
+      "item": [
+        {
+          "name": "Run AI Evaluations via Go API",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataset\": \"golden\",\n  \"min_precision\": 0.80,\n  \"min_response_accuracy\": 0.80,\n  \"min_groundedness\": 0.90,\n  \"max_hallucination_rate\": 0.10\n}"
+            },
+            "url": "{{api_url}}/api/v1/evaluations/run"
+          }
+        },
+        {
+          "name": "Get Latest AI Evaluations via Go API",
+          "request": {
+            "method": "GET",
+            "url": "{{api_url}}/api/v1/evaluations/latest"
+          }
+        },
+        {
+          "name": "Run AI Evaluations Direct (AI Engine)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataset\": \"historical\",\n  \"min_precision\": 0.80,\n  \"min_response_accuracy\": 0.80,\n  \"min_groundedness\": 0.90,\n  \"max_hallucination_rate\": 0.10\n}"
+            },
+            "url": "{{ai_engine_url}}/api/v1/evaluations/run"
+          }
+        },
+        {
+          "name": "Get Latest AI Evaluations Direct (AI Engine)",
+          "request": {
+            "method": "GET",
+            "url": "{{ai_engine_url}}/api/v1/evaluations/latest"
+          }
+        }
+      ]
+    }
+  ]
+}

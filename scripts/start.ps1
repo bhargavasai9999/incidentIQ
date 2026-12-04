@@ -27,6 +27,56 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
+function Import-DotEnv([string]$Path) {
+    if (-not (Test-Path $Path)) {
+        Write-Host "No .env file found; using shell environment variables and service defaults." -ForegroundColor DarkGray
+        return
+    }
+    $loaded = 0
+    foreach ($rawLine in Get-Content -Path $Path -Encoding UTF8) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith("#")) { continue }
+        if ($line.StartsWith("export ")) { $line = $line.Substring(7).Trim() }
+        $eqIdx = $line.IndexOf("=")
+        if ($eqIdx -lt 1) { continue }
+        $key = $line.Substring(0, $eqIdx).Trim()
+        $val = $line.Substring($eqIdx + 1).Trim()
+        if (($val.StartsWith('"') -and $val.EndsWith('"') -and $val.Length -ge 2) -or
+            ($val.StartsWith("'") -and $val.EndsWith("'") -and $val.Length -ge 2)) {
+            $val = $val.Substring(1, $val.Length - 2)
+        }
+        $existing = [Environment]::GetEnvironmentVariable($key, "Process")
+        if ([string]::IsNullOrEmpty($existing) -and -not [string]::IsNullOrEmpty($val)) {
+            [Environment]::SetEnvironmentVariable($key, $val, "Process")
+            $loaded++
+        }
+    }
+    Write-Host "Loaded $loaded environment variable(s) from .env (shell overrides preserved)." -ForegroundColor DarkGray
+}
+
+function Sync-K8sEnvOverrides {
+    $cfgPatch = @{}
+    foreach ($k in @("LLM_PROVIDER", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "OPENAI_MODEL", "OPENAI_FALLBACK_MODELS", "LLM_TEMPERATURE", "LLM_MAX_RETRIES", "LLM_TIMEOUT_SECONDS", "LOG_LEVEL", "ENVIRONMENT")) {
+        $v = [Environment]::GetEnvironmentVariable($k, "Process")
+        if (-not [string]::IsNullOrEmpty($v)) { $cfgPatch[$k] = $v }
+    }
+    if ($cfgPatch.Count -gt 0) {
+        $json = @{ data = $cfgPatch } | ConvertTo-Json -Compress
+        kubectl -n incidentiq patch configmap incidentiq-config --type=merge -p $json | Out-Null
+    }
+    $secPatch = @{}
+    foreach ($k in @("GOOGLE_API_KEY", "OPENAI_API_KEY")) {
+        $v = [Environment]::GetEnvironmentVariable($k, "Process")
+        if (-not [string]::IsNullOrEmpty($v)) { $secPatch[$k] = $v }
+    }
+    if ($secPatch.Count -gt 0) {
+        $json = @{ stringData = $secPatch } | ConvertTo-Json -Compress
+        kubectl -n incidentiq patch secret incidentiq-secrets --type=merge -p $json | Out-Null
+    }
+}
+
+Import-DotEnv (Join-Path $RepoRoot ".env")
+
 function Wait-Endpoint([string]$Name, [string]$Url, [int]$TimeoutSec = 90) {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
@@ -91,6 +141,7 @@ try {
             docker compose build api worker ai-engine frontend
         }
         kubectl apply -k infrastructure/k8s
+        Sync-K8sEnvOverrides
 
         if ($Build -and -not $Push) {
             foreach ($dep in @("api", "worker", "ai-engine", "frontend")) {

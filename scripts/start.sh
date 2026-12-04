@@ -4,6 +4,35 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+load_dotenv() {
+  local env_file="$REPO_ROOT/.env"
+  if [[ ! -f "$env_file" ]]; then
+    echo "No .env file found; using shell environment variables and service defaults."
+    return
+  fi
+  local loaded=0
+  while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    local line="${raw_line#"${raw_line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    line="${line#export }"
+    [[ "$line" != *=* ]] && continue
+    local key="${line%%=*}"
+    local val="${line#*=}"
+    key="${key// /}"
+    if [[ ( "$val" == \"*\" && "$val" == *\" ) || ( "$val" == \'*\' && "$val" == *\' ) ]]; then
+      val="${val:1:${#val}-2}"
+    fi
+    if [[ -z "${!key:-}" && -n "$val" ]]; then
+      export "$key=$val"
+      loaded=$((loaded + 1))
+    fi
+  done < "$env_file"
+  echo "Loaded $loaded environment variable(s) from .env (shell overrides preserved)."
+}
+
+load_dotenv
+
 RUNTIME="docker"
 BUILD=false
 PUSH=false
@@ -86,6 +115,15 @@ else
     docker compose build api worker ai-engine frontend
   fi
   kubectl apply -k infrastructure/k8s
+  python3 - <<'PY'
+import json, os, subprocess
+cfg = {k: os.environ[k] for k in ("LLM_PROVIDER","GEMINI_MODEL","GEMINI_FALLBACK_MODELS","OPENAI_MODEL","OPENAI_FALLBACK_MODELS","LLM_TEMPERATURE","LLM_MAX_RETRIES","LLM_TIMEOUT_SECONDS","LOG_LEVEL","ENVIRONMENT") if os.environ.get(k)}
+if cfg:
+    subprocess.run(["kubectl", "-n", "incidentiq", "patch", "configmap", "incidentiq-config", "--type=merge", "-p", json.dumps({"data": cfg})], check=True, stdout=subprocess.DEVNULL)
+sec = {k: os.environ[k] for k in ("GOOGLE_API_KEY","OPENAI_API_KEY") if os.environ.get(k)}
+if sec:
+    subprocess.run(["kubectl", "-n", "incidentiq", "patch", "secret", "incidentiq-secrets", "--type=merge", "-p", json.dumps({"stringData": sec})], check=True, stdout=subprocess.DEVNULL)
+PY
   if $BUILD && ! $PUSH; then
     for dep in api worker ai-engine frontend; do
       kubectl -n incidentiq patch deployment "$dep" --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"IfNotPresent"}]'

@@ -150,6 +150,8 @@ Measured by `scripts/benchmark.py --strict` against the full Docker Compose stac
 
 ## REST API Surface
 
+Import [docs/IncidentIQ.postman_collection.json](docs/IncidentIQ.postman_collection.json) directly into **Postman** for pre-built requests and payloads across both the Go REST API (`:8080`) and Python AI Engine (`:8000`).
+
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/health`, `/ready`, `/metrics` | Liveness, readiness (Postgres + Redis), Prometheus metrics |
@@ -165,6 +167,41 @@ Measured by `scripts/benchmark.py --strict` against the full Docker Compose stac
 | `GET` | `/api/v1/incidents/{id}/recommendations` | Prioritized, risk-tagged remediation actions |
 | `GET` | `/api/v1/incidents/{id}/report` | Render report (`?format=markdown\|html\|pdf`) |
 | `GET` / `POST` | `/api/v1/evaluations/latest`, `/api/v1/evaluations/run` | Agentic AI precision, accuracy, hallucination & calibration metrics |
+
+---
+
+## Developer Configuration & Environment Variables
+
+Configuration follows a strict three-tier precedence—no hardcoded model strings anywhere in application code:
+
+1. **Shell environment variables** (highest priority, useful for per-run overrides)
+2. **Local `.env` file** (optional; copy [`.env.example`](.env.example) to `.env` — automatically loaded by `scripts/start.ps1`, `scripts/start.sh`, Docker Compose, and `ai-engine` standalone runs, and synced into Kubernetes `ConfigMap`/`Secret` when using `-Runtime k8s`)
+3. **Built-in safe defaults** (works out of the box on a clean clone even without a `.env` file)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LLM_PROVIDER` | `auto` | Provider selection: `auto` (Gemini then OpenAI), `gemini`, `openai`, or `none` (offline heuristic mode) |
+| `GOOGLE_API_KEY` | `""` | Google Gemini API key (optional; offline fallback engages automatically if unset/unavailable) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model ID passed to `ChatGoogleGenerativeAI` |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash,gemini-flash-latest` | Comma-separated backup Gemini models tried before heuristic fallback |
+| `OPENAI_API_KEY` | `""` | OpenAI API key (optional) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Primary OpenAI model ID passed to `ChatOpenAI` |
+| `OPENAI_FALLBACK_MODELS` | `gpt-4o` | Comma-separated backup OpenAI models |
+| `LLM_TEMPERATURE` | `0.1` | Sampling temperature for hypothesis synthesis |
+| `LLM_MAX_RETRIES` | `1` | Retry cap per model before failing over cleanly |
+| `LLM_TIMEOUT_SECONDS` | `15` | Per-call LLM timeout before fallback |
+| `LOG_LEVEL` / `ENVIRONMENT` | `info` / `production` (Compose) or `development` (local) | Structured zap/structlog verbosity & runtime mode |
+| `ERROR_RATE_THRESHOLD` | `0.05` | Worker error-spike anomaly rule trigger |
+| `LATENCY_ANOMALY_MULTIPLIER` | `3.0` | Worker P95 latency multiplier vs rolling baseline |
+| `RESOURCE_SATURATION_THRESHOLD` | `0.90` | Worker CPU/memory saturation threshold |
+
+```powershell
+# Run locally using .env (or defaults if .env doesn't exist)
+.\scripts\start.ps1 -Seed
+
+# Temporarily override LLM provider/model from shell without editing .env
+$env:LLM_PROVIDER = "gemini"; $env:GEMINI_MODEL = "gemini-3.5-flash-lite"; .\scripts\start.ps1
+```
 
 ---
 

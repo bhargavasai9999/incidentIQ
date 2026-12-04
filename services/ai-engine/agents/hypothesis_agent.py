@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import structlog
 
+from config import Settings, load_settings
 from prompts.hypothesis_prompt import HYPOTHESIS_SYSTEM_PROMPT, HYPOTHESIS_USER_TEMPLATE
 
 logger = structlog.get_logger()
@@ -26,40 +26,138 @@ class Hypothesis:
         return asdict(self)
 
 
-def build_default_llm() -> Any:
-    """Optionally construct a LangChain chat model when API credentials exist."""
-    if os.getenv("GOOGLE_API_KEY"):
-        try:
-            from langchain_google_genai import ChatGoogleGenerativeAI
+def _unique_models(primary: str, fallbacks: tuple[str, ...]) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for name in (primary, *fallbacks):
+        cleaned = name.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            ordered.append(cleaned)
+    return ordered
 
-            return ChatGoogleGenerativeAI(model="gemini-1.5-flash", temperature=0.1)
-        except Exception as exc:
-            logger.warning("gemini_init_failed", error=str(exc))
-    if os.getenv("OPENAI_API_KEY"):
-        try:
-            from langchain_openai import ChatOpenAI
 
-            return ChatOpenAI(model="gpt-4o-mini", temperature=0.1)
+def _patch_gemini_retry(max_retries: int) -> None:
+    """Stop langchain_google_genai==1.0.5 from sleeping 60s on non-retryable 4xx/404 errors."""
+    try:
+        import google.api_core.exceptions as gax
+        import langchain_google_genai.chat_models as cm
+        from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+    except Exception:
+        return
+
+    attempts = max(1, max_retries + 1)
+
+    def _bounded_retry_decorator():
+        return retry(
+            reraise=True,
+            stop=stop_after_attempt(attempts),
+            wait=wait_exponential(multiplier=1, min=1, max=4),
+            retry=(
+                retry_if_exception_type(gax.ResourceExhausted)
+                | retry_if_exception_type(gax.ServiceUnavailable)
+                | retry_if_exception_type(gax.DeadlineExceeded)
+            ),
+        )
+
+    cm._create_retry_decorator = _bounded_retry_decorator
+
+
+def _build_gemini_candidates(cfg: Settings) -> list[tuple[str, Any]]:
+    if not cfg.google_api_key:
+        return []
+    try:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+    except Exception as exc:
+        logger.warning("gemini_import_failed", error=str(exc))
+        return []
+
+    _patch_gemini_retry(cfg.llm_max_retries)
+    llms: list[tuple[str, Any]] = []
+    for model_name in _unique_models(cfg.gemini_model, cfg.gemini_fallback_models):
+        try:
+            llms.append((
+                f"gemini:{model_name}",
+                ChatGoogleGenerativeAI(
+                    model=model_name,
+                    google_api_key=cfg.google_api_key,
+                    temperature=cfg.llm_temperature,
+                    max_retries=cfg.llm_max_retries,
+                    timeout=cfg.llm_timeout_seconds,
+                ),
+            ))
         except Exception as exc:
-            logger.warning("openai_init_failed", error=str(exc))
-    return None
+            logger.warning("gemini_init_failed", model=model_name, error=str(exc))
+    return llms
+
+
+def _build_openai_candidates(cfg: Settings) -> list[tuple[str, Any]]:
+    if not cfg.openai_api_key:
+        return []
+    try:
+        from langchain_openai import ChatOpenAI
+    except Exception as exc:
+        logger.warning("openai_import_failed", error=str(exc))
+        return []
+
+    llms: list[tuple[str, Any]] = []
+    for model_name in _unique_models(cfg.openai_model, cfg.openai_fallback_models):
+        try:
+            llms.append((
+                f"openai:{model_name}",
+                ChatOpenAI(
+                    model=model_name,
+                    openai_api_key=cfg.openai_api_key,
+                    temperature=cfg.llm_temperature,
+                    max_retries=cfg.llm_max_retries,
+                    request_timeout=cfg.llm_timeout_seconds,
+                ),
+            ))
+        except Exception as exc:
+            logger.warning("openai_init_failed", model=model_name, error=str(exc))
+    return llms
+
+
+def build_llm_candidates(cfg: Settings | None = None) -> list[tuple[str, Any]]:
+    """Build ordered (label, chat_model) candidates strictly from env configuration."""
+    settings = cfg or load_settings()
+    provider = settings.llm_provider
+    if provider in {"none", "off", "disabled", "heuristic"}:
+        return []
+    if provider == "gemini":
+        return _build_gemini_candidates(settings)
+    if provider == "openai":
+        return _build_openai_candidates(settings)
+    if provider == "auto":
+        return _build_gemini_candidates(settings) + _build_openai_candidates(settings)
+    logger.warning("unknown_llm_provider_using_auto", llm_provider=provider)
+    return _build_gemini_candidates(settings) + _build_openai_candidates(settings)
+
+
+def build_default_llm(cfg: Settings | None = None) -> Any:
+    """Construct the primary configured LangChain chat model, or None when unavailable."""
+    candidates = build_llm_candidates(cfg)
+    return candidates[0][1] if candidates else None
 
 
 class HypothesisAgent:
     """Produces ranked root-cause hypotheses; never outputs a definitive single RCA."""
 
-    def __init__(self, llm: Any = None) -> None:
+    def __init__(self, llm: Any = None, fallback_llms: list[Any] | None = None) -> None:
         self.llm = llm
+        self.fallback_llms = list(fallback_llms or [])
 
     def generate(self, context: dict[str, Any]) -> list[Hypothesis]:
-        if self.llm is not None:
+        candidates = [c for c in (self.llm, *self.fallback_llms) if c is not None]
+        for candidate in candidates:
             try:
-                return self._ai_generate(context)
+                return self._ai_generate(context, candidate)
             except Exception as exc:
-                logger.warning("ai_hypothesis_fallback", error=str(exc))
+                model_label = getattr(candidate, "model", getattr(candidate, "model_name", type(candidate).__name__))
+                logger.warning("ai_hypothesis_fallback", model=model_label, error=str(exc))
         return self._rule_based_generate(context)
 
-    def _ai_generate(self, context: dict[str, Any]) -> list[Hypothesis]:
+    def _ai_generate(self, context: dict[str, Any], llm: Any) -> list[Hypothesis]:
         from langchain_core.messages import HumanMessage, SystemMessage
 
         incident = context.get("incident", {})
@@ -71,7 +169,7 @@ class HypothesisAgent:
             events=json.dumps(context.get("events", []), default=str),
             rag_results=json.dumps(context.get("rag_results", [])[:5], default=str),
         )
-        msg = self.llm.invoke([
+        msg = llm.invoke([
             SystemMessage(content=HYPOTHESIS_SYSTEM_PROMPT + "\nRespond strictly as JSON array of objects with keys: hypothesis, confidence, evidence, reasoning."),
             HumanMessage(content=prompt),
         ])

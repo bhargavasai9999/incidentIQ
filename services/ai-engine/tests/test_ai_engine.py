@@ -136,3 +136,63 @@ def test_langgraph_investigation_workflow():
     assert len(out["hypotheses"]) >= 2
     assert len(out["recommendations"]) >= 1
     assert "INC-7" in out["report"]
+
+
+def test_load_settings_and_llm_candidates_respect_env_vars(monkeypatch):
+    from config import DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, load_settings
+    from agents.hypothesis_agent import build_llm_candidates
+
+    monkeypatch.setenv("LLM_PROVIDER", "auto")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("OPENAI_FALLBACK_MODELS", "")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "1")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "10")
+
+    cfg = load_settings()
+    assert cfg.gemini_model == DEFAULT_GEMINI_MODEL
+    assert cfg.openai_model == DEFAULT_OPENAI_MODEL
+    assert cfg.llm_max_retries == 1
+
+    candidates = build_llm_candidates(cfg)
+    labels = [label for label, _ in candidates]
+    assert labels == [
+        "gemini:gemini-3.5-flash-lite",
+        "gemini:gemini-3.5-flash",
+        "openai:gpt-4o-mini",
+    ]
+
+    monkeypatch.setenv("LLM_PROVIDER", "none")
+    assert build_llm_candidates(load_settings()) == []
+
+
+def test_hypothesis_agent_falls_back_across_llms():
+    class FailingLLM:
+        model = "broken-model"
+
+        def invoke(self, _messages):
+            raise RuntimeError("404 models/broken-model is not found")
+
+    class WorkingLLM:
+        model = "gemini-2.5-flash"
+
+        def invoke(self, _messages):
+            return SimpleNamespace(
+                content='[{"hypothesis":"DB pool saturation","confidence":0.88,"evidence":["metrics:100%"],"reasoning":"Matches pool limit"}]'
+            )
+
+    agent = HypothesisAgent(llm=FailingLLM(), fallback_llms=[WorkingLLM()])
+    hyps = agent.generate({"incident": {"title": "DB pool exhaustion", "affected_services": ["api"]}, "events": []})
+    assert len(hyps) == 1
+    assert hyps[0].hypothesis == "DB pool saturation"
+
+    # When every LLM fails, fall back cleanly to deterministic heuristic synthesis
+    offline_agent = HypothesisAgent(llm=FailingLLM())
+    offline_hyps = offline_agent.generate({
+        "incident": {"title": "Postgres connection pool exhausted", "affected_services": ["payment-service"]},
+        "events": [{"source": "metrics", "event_type": "latency_anomaly", "payload": {"postgres_pool": "100%"}}],
+    })
+    assert len(offline_hyps) >= 1
