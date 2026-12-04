@@ -1,7 +1,3 @@
-# Developer Overlay:
-# Keeps all services runnable on local clusters (Docker Desktop K8s / kind / minikube),
-# enables development logging, exposes NodePorts for easy local testing, and removes
-# strict default-deny NetworkPolicies in dev so port-forwarding & test scripts work normally.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -16,5 +12,4 @@ patches:
       kind: NetworkPolicy
       metadata:
         name: default-deny-all
-  - path: dev-config-patch.yaml
-  - path: dev-services-patch.yaml
+  - path: dev.yaml

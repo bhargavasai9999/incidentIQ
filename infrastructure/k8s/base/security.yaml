@@ -420,3 +420,75 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+---
+# External Ingress Allowlist:
+# Exposes ONLY allowed public API & health endpoints outside the cluster.
+# Internal routes (/metrics, /api/v1/baselines, /api/v1/rag/ingest, ai-engine, postgres, redis, qdrant, jaeger)
+# are NOT exposed to external traffic.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: incidentiq-public-api
+  namespace: incidentiq
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      # Block internal ingestion & raw metrics routes even under /api/v1
+      location ~ ^/api/v1/(baselines|rag/ingest) {
+        return 403;
+      }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: incidentiq.local
+      http:
+        paths:
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /ready
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /api/v1/services
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /api/v1/topology
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /api/v1/incidents
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /api/v1/evaluations/latest
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

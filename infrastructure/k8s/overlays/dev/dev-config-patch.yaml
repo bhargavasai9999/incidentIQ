@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: incidentiq-config
-  namespace: incidentiq
-data:
-  ENVIRONMENT: "development"
-  LOG_LEVEL: "debug"
