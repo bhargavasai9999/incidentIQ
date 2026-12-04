@@ -69,5 +69,12 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
+  getLatestEvaluations: () => request('/api/v1/evaluations/latest'),
+  runEvaluations: (dataset = 'golden') =>
+    request('/api/v1/evaluations/run', {
+      method: 'POST',
+      body: JSON.stringify({ dataset }),
+    }),
+
   getPdfDownloadUrl: (id) => `/api/v1/incidents/${id}/report?format=pdf&download=true`,
 };

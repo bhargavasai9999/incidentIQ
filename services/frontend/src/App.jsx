@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Flame, Network, Server } from 'lucide-react';
+import { Activity, Flame, Gauge, Network, Server } from 'lucide-react';
 import { api } from './api/client';
 import { IncidentsView } from './components/IncidentsView';
 import { IncidentDetail } from './components/IncidentDetail';
 import { TopologyView } from './components/TopologyView';
 import { ServicesHealthView } from './components/ServicesHealthView';
+import { EvaluationsView } from './components/EvaluationsView';
 
 export function App() {
   const [nav, setNav] = useState('incidents');
@@ -98,6 +99,17 @@ export function App() {
               <Server size={16} />
               Services & Health
             </button>
+
+            <button
+              className={`nav-item ${nav === 'evaluations' ? 'active' : ''}`}
+              onClick={() => {
+                setNav('evaluations');
+                setSelectedIncidentId(null);
+              }}
+            >
+              <Gauge size={16} />
+              AI Evaluations
+            </button>
           </nav>
         </div>
 
@@ -139,6 +151,8 @@ export function App() {
             loading={loading}
             onRefresh={loadData}
           />
+        ) : nav === 'evaluations' ? (
+          <EvaluationsView onNotify={notify} />
         ) : (
           <ServicesHealthView
             services={services}
