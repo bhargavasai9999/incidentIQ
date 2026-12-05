@@ -68,7 +68,6 @@ def bench_stage(
     method: str = "GET",
     body: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    # Warmup call
     _call(url, method=method, body=body)
 
     wall_start = time.perf_counter()
@@ -120,7 +119,6 @@ def bench_e2e_lifecycle(api_url: str, runs: int, sla_p95_ms: float) -> dict[str,
     for i in range(runs):
         t0 = time.perf_counter()
         try:
-            # 1. Create incident
             req = urllib.request.Request(
                 f"{api_url}/api/v1/incidents",
                 data=json.dumps({
@@ -135,7 +133,6 @@ def bench_e2e_lifecycle(api_url: str, runs: int, sla_p95_ms: float) -> dict[str,
                 inc = json.loads(resp.read().decode("utf-8"))
             inc_id = inc["id"]
 
-            # 2. Add telemetry event
             ev_req = urllib.request.Request(
                 f"{api_url}/api/v1/incidents/{inc_id}/events",
                 data=json.dumps({
@@ -150,7 +147,6 @@ def bench_e2e_lifecycle(api_url: str, runs: int, sla_p95_ms: float) -> dict[str,
             with urllib.request.urlopen(ev_req, timeout=20) as resp:
                 _ = resp.read()
 
-            # 3. Trigger full investigation (Timeline + LangGraph + DB persist)
             inv_req = urllib.request.Request(
                 f"{api_url}/api/v1/incidents/{inc_id}/investigate",
                 data=b"{}",
@@ -160,7 +156,6 @@ def bench_e2e_lifecycle(api_url: str, runs: int, sla_p95_ms: float) -> dict[str,
             with urllib.request.urlopen(inv_req, timeout=30) as resp:
                 _ = resp.read()
 
-            # 4. Close synthetic incident so active counts stay clean
             close_req = urllib.request.Request(
                 f"{api_url}/api/v1/incidents/{inc_id}",
                 data=json.dumps({"status": "closed"}).encode("utf-8"),
@@ -201,7 +196,6 @@ def main() -> None:
     parser.add_argument("--strict", action="store_true", help="Exit 1 if any stage violates SLA budget")
     args = parser.parse_args()
 
-    # Fetch a real incident ID for read benchmarks
     with urllib.request.urlopen(f"{args.api_url}/api/v1/incidents?limit=1", timeout=10) as r:
         inc_list = json.loads(r.read().decode("utf-8"))
     sample_id = inc_list[0]["id"] if inc_list else None

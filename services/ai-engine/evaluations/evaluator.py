@@ -218,7 +218,6 @@ class AIEvaluator:
         p95_lat = round(sorted_lat[int(0.95 * (len(sorted_lat) - 1))], 2) if sorted_lat else 0.0
         avg_lat = round(sum(latencies_ms) / total, 2)
 
-        # Category breakdown
         categories: dict[str, dict[str, Any]] = {}
         for r in results:
             cat = r["category"]

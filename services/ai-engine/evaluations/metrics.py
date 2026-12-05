@@ -159,7 +159,6 @@ def hallucination_rate(
         if violations > 0:
             return min(1.0, violations / max(1, len(forbidden_terms)))
 
-    # Also check ungroundedness penalty
     return max(0.0, 1.0 - evidence_groundedness(hypotheses, context))
 
 

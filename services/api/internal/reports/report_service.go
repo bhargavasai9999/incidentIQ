@@ -130,7 +130,6 @@ func (s *ReportService) GenerateReport(ctx context.Context, incidentID uuid.UUID
 
 	content := parsed.Content
 	if format == "pdf" && parsed.ContentBase64 != "" {
-		// Validate base64 before storing
 		if _, err := base64.StdEncoding.DecodeString(parsed.ContentBase64); err == nil {
 			content = parsed.ContentBase64
 		}

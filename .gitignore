@@ -16,8 +16,6 @@ vendor/
 /dist/
 go.sum.bak
 
-# Generated code (sqlc, etc.)
-services/api/generated/
 services/ai-engine/evaluations/latest_report.json
 scripts/benchmark_latest.json
 

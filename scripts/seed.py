@@ -228,7 +228,6 @@ def seed_live(api_url: str, ai_url: str, incidents: list[dict]) -> None:
 
     print(f"Created {created_count} new incidents (total expected >= {len(incidents)}).")
 
-    # Seed Qdrant RAG knowledge collections
     collections = {
         "runbooks": ROOT / "seed-data" / "runbooks",
         "postmortems": ROOT / "seed-data" / "postmortems",

@@ -150,7 +150,6 @@ func (d *IncidentDetector) Detect(ctx context.Context) error {
 	d.refreshOpenIncidents(ctx)
 
 	for _, svc := range svcs {
-		// Rule 1: Latency Anomaly
 		if currentP95, err := d.queryServiceScalar(ctx, fmt.Sprintf(`histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="%s"}[5m])) by (le))`, svc.Name)); err == nil {
 			if baselineP95, err := d.fetchBaselineP95(ctx, svc.Name); err == nil {
 				res := EvaluateLatencyRule(svc.Name, currentP95*1000.0, baselineP95, d.latencyMultiplier)
@@ -160,7 +159,6 @@ func (d *IncidentDetector) Detect(ctx context.Context) error {
 			}
 		}
 
-		// Rule 2: Error Spike
 		if errRate, err := d.queryServiceScalar(ctx, fmt.Sprintf(`sum(rate(http_requests_total{job="%s",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{job="%s"}[5m])), 0.001)`, svc.Name, svc.Name)); err == nil {
 			res := EvaluateErrorSpikeRule(svc.Name, errRate, d.errorRateThreshold)
 			if res.Triggered {
@@ -168,7 +166,6 @@ func (d *IncidentDetector) Detect(ctx context.Context) error {
 			}
 		}
 
-		// Rule 3: Resource Saturation (CPU & Memory)
 		if cpuUtil, err := d.queryServiceScalar(ctx, fmt.Sprintf(`avg(rate(container_cpu_usage_seconds_total{container="%s"}[5m]))`, svc.Name)); err == nil {
 			res := EvaluateResourceRule(svc.Name, "cpu", cpuUtil, d.resourceThreshold)
 			if res.Triggered {
