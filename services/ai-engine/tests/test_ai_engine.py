@@ -233,7 +233,7 @@ def test_hypothesis_agent_handles_list_content_and_interactions_api():
         "events": [],
     })
     assert captured["model"] == "gemini-3.5-flash-lite"
-    assert captured["response_mime_type"] == "application/json"
+    assert "response_mime_type" not in captured
     assert captured["generation_config"]["max_output_tokens"] == 512
     assert res[0].hypothesis == "Pool limit"
 

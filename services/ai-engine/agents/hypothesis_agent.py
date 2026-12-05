@@ -133,7 +133,6 @@ class GeminiInteractionsLLM:
                     "temperature": self.temperature,
                     "max_output_tokens": self.max_output_tokens,
                 },
-                "response_mime_type": "application/json",
                 "timeout": self.timeout,
             }
             if system_parts:

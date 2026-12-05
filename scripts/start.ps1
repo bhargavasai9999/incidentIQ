@@ -3,8 +3,10 @@
   Unified IncidentIQ launcher for Docker Compose or Kubernetes.
 
 .EXAMPLES
-  .\scripts\start.ps1                                 # Start Docker stack (normal)
-  .\scripts\start.ps1 -ColdStart -Build               # Wipe state, rebuild, boot empty
+  .\scripts\start.ps1                                 # Pull latest Hub images & start Docker stack
+  .\scripts\start.ps1 -ColdStart                      # Wipe state, pull latest images, boot empty
+  .\scripts\start.ps1 -Build                          # Build local images & start without pushing
+  .\scripts\start.ps1 -Push                           # Build & push images to Docker Hub (requires prior docker login), then start
   .\scripts\start.ps1 -Seed -Eval -Benchmark          # Start, seed 55 incidents + RAG, run AI evals & perf benchmarks
   .\scripts\start.ps1 -Logs                           # Start and tail live service logs
   .\scripts\start.ps1 -Runtime k8s -BypassNetwork     # Deploy K8s, bypass NetworkPolicies & port-forward for dev testing
@@ -93,27 +95,39 @@ function Wait-Endpoint([string]$Name, [string]$Url, [int]$TimeoutSec = 90) {
     return $false
 }
 
+function Invoke-Checked {
+    param([Parameter(Mandatory = $true)][scriptblock]$Command, [string]$ErrorMessage = "Command failed.")
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        throw "$ErrorMessage (exit code $LASTEXITCODE)"
+    }
+}
+
 $pfJobs = @()
 try {
     if ($Push) {
-        docker compose build api worker ai-engine frontend
-        docker compose push api worker ai-engine frontend
+        Write-Host "Building & pushing IncidentIQ images to Docker Hub (bhargavasai9999/incidentiq)..." -ForegroundColor Cyan
+        $env:PULL_POLICY = "never"
+        Invoke-Checked { docker compose build api worker ai-engine frontend } "Docker image build failed"
+        Invoke-Checked { docker compose push api worker ai-engine frontend } "Docker Hub push failed (ensure you ran 'docker login' beforehand)"
     }
 
     if ($Runtime -eq "docker") {
         if ($ColdStart) {
             Write-Host "Cold start requested: wiping existing Docker volumes..." -ForegroundColor Yellow
-            docker compose down -v --remove-orphans
+            Invoke-Checked { docker compose down -v --remove-orphans } "Docker Compose down failed"
         }
         $upArgs = @("compose", "up", "-d")
         if ($Build -and -not $Push) {
             $env:PULL_POLICY = "never"
             $upArgs += "--build"
-        } else {
+        } elseif (-not $Push) {
             $env:PULL_POLICY = "always"
-            docker compose pull api worker ai-engine frontend
+            Invoke-Checked { docker compose pull api worker ai-engine frontend } "Docker image pull failed"
+        } else {
+            $env:PULL_POLICY = "never"
         }
-        & docker @upArgs
+        Invoke-Checked { & docker @upArgs } "Docker Compose up failed"
 
         Write-Host "`nChecking service health..." -ForegroundColor Cyan
         $ok = $true

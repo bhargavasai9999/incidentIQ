@@ -69,18 +69,21 @@ cd incidentIQ
 # 2. Cold start (wipe volumes, boot with empty DB & no seed data)
 .\scripts\start.ps1 -ColdStart
 
-# 3. Local developer build (skip Hub pull, build from local source; add -Push to publish to bhargavasai9999/incidentiq)
+# 3. Build local images without pushing (dev testing)
 .\scripts\start.ps1 -Build
 
-# 4. Start and stream live logs from API, Worker, AI Engine, and Frontend
+# 4. Build & push latest images to bhargavasai9999/incidentiq (requires prior 'docker login'), then start
+.\scripts\start.ps1 -Push
+
+# 5. Start and stream live logs from API, Worker, AI Engine, and Frontend
 .\scripts\start.ps1 -Logs
 
-# 5. Stop all services (add -Clean to also delete database/vector volumes)
+# 6. Stop all services (add -Clean to also delete database/vector volumes)
 .\scripts\stop.ps1
 .\scripts\stop.ps1 -Clean
 ```
 
-> **Bash / Linux / macOS**: Replace PowerShell flags with `./scripts/start.sh --seed --eval --benchmark`, `--cold-start`, `--build` (`--push`), `--logs`, and `./scripts/stop.sh [--clean]`.
+> **Bash / Linux / macOS**: Replace PowerShell flags with `./scripts/start.sh --seed --eval --benchmark`, `--cold-start`, `--build`, `--push`, `--logs`, and `./scripts/stop.sh [--clean]`.
 
 ### Service URLs (Localhost)
 

@@ -85,7 +85,8 @@ wait_http() {
 }
 
 if $PUSH; then
-  docker compose build api worker ai-engine frontend
+  echo "Building & pushing IncidentIQ images to Docker Hub (bhargavasai9999/incidentiq)..."
+  PULL_POLICY=never docker compose build api worker ai-engine frontend
   docker compose push api worker ai-engine frontend
 fi
 
@@ -95,6 +96,8 @@ if [[ "$RUNTIME" == "docker" ]]; then
   fi
   if $BUILD && ! $PUSH; then
     PULL_POLICY=never docker compose up -d --build
+  elif $PUSH; then
+    PULL_POLICY=never docker compose up -d
   else
     PULL_POLICY=always docker compose pull api worker ai-engine frontend
     PULL_POLICY=always docker compose up -d
