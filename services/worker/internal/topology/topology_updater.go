@@ -1,14 +1,12 @@
 package topology
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"go.uber.org/zap"
 )
@@ -19,7 +17,7 @@ type TopologyUpdater struct {
 	jaegerURL string
 	interval  time.Duration
 	logger    *zap.Logger
-	client    *http.Client
+	client    *httpx.Client
 }
 
 // NewTopologyUpdater constructs a TopologyUpdater.
@@ -29,7 +27,7 @@ func NewTopologyUpdater(apiURL, jaegerURL string, interval time.Duration, logger
 		jaegerURL: jaegerURL,
 		interval:  interval,
 		logger:    logger,
-		client:    &http.Client{Timeout: 15 * time.Second},
+		client:    httpx.New(15 * time.Second),
 	}
 }
 
@@ -79,18 +77,8 @@ func (tu *TopologyUpdater) Update(ctx context.Context) error {
 	}
 	for _, svc := range svcs {
 		endpoint := fmt.Sprintf("%s/api/traces?service=%s&limit=100&lookback=1h", tu.jaegerURL, url.QueryEscape(svc.Name))
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := tu.client.Do(req)
-		if err != nil {
-			continue
-		}
 		var traces jaegerTracesResp
-		decErr := json.NewDecoder(resp.Body).Decode(&traces)
-		resp.Body.Close()
-		if decErr != nil {
+		if err := tu.client.GetJSON(ctx, endpoint, &traces); err != nil {
 			continue
 		}
 
@@ -128,38 +116,20 @@ func (tu *TopologyUpdater) Update(ctx context.Context) error {
 }
 
 func (tu *TopologyUpdater) fetchServices(ctx context.Context) ([]models.ServiceSummary, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tu.apiURL+"/api/v1/services", nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := tu.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
 	var svcs []models.ServiceSummary
-	if err := json.NewDecoder(resp.Body).Decode(&svcs); err != nil {
+	if err := tu.client.GetJSON(ctx, tu.apiURL+"/api/v1/services", &svcs); err != nil {
 		return nil, err
 	}
 	return svcs, nil
 }
 
 func (tu *TopologyUpdater) postDependency(ctx context.Context, src, dst string, errCount int64, latencyMs float64) {
-	body, _ := json.Marshal(map[string]any{
+	_ = tu.client.PostJSON(ctx, tu.apiURL+"/api/v1/topology", map[string]any{
 		"source_service": src,
 		"target_service": dst,
 		"protocol":       "otel",
 		"call_count":     1,
 		"error_count":    errCount,
 		"avg_latency_ms": latencyMs,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tu.apiURL+"/api/v1/topology", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := tu.client.Do(req)
-	if err == nil {
-		resp.Body.Close()
-	}
+	}, nil)
 }

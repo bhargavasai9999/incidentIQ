@@ -293,7 +293,6 @@ function CreateIncidentModal({ services, onClose, onCreated, onError }) {
         severity,
         affected_services: affected,
       });
-      // Seed initial metric event & trigger AI workflow so detail view is immediately populated
       await api.addIncidentEvent(created.id, {
         source: 'metrics',
         event_type: 'latency_anomaly',

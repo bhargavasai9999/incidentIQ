@@ -1,14 +1,12 @@
 package blast
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"sort"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"go.uber.org/zap"
 )
@@ -17,7 +15,7 @@ import (
 type BlastRadiusCalculator struct {
 	apiURL string
 	logger *zap.Logger
-	client *http.Client
+	client *httpx.Client
 }
 
 // NewBlastRadiusCalculator constructs a BlastRadiusCalculator.
@@ -25,7 +23,7 @@ func NewBlastRadiusCalculator(apiURL string, logger *zap.Logger) *BlastRadiusCal
 	return &BlastRadiusCalculator{
 		apiURL: apiURL,
 		logger: logger,
-		client: &http.Client{Timeout: 10 * time.Second},
+		client: httpx.New(10 * time.Second),
 	}
 }
 
@@ -107,25 +105,15 @@ func (b *BlastRadiusCalculator) Calculate(ctx context.Context, incident *models.
 }
 
 func (b *BlastRadiusCalculator) fetchTopology(ctx context.Context) (*models.TopologyGraph, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.apiURL+"/api/v1/topology", nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := b.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	var g models.TopologyGraph
-	if err := json.NewDecoder(resp.Body).Decode(&g); err != nil {
+	if err := b.client.GetJSON(ctx, b.apiURL+"/api/v1/topology", &g); err != nil {
 		return nil, err
 	}
 	return &g, nil
 }
 
 func (b *BlastRadiusCalculator) recordBlastEvent(ctx context.Context, res *models.BlastRadiusResult) {
-	body, _ := json.Marshal(map[string]any{
+	_ = b.client.PostJSON(ctx, b.apiURL+"/api/v1/incidents/"+res.IncidentID+"/events", map[string]any{
 		"source":     "topology",
 		"event_type": "blast_radius",
 		"severity":   "info",
@@ -134,14 +122,5 @@ func (b *BlastRadiusCalculator) recordBlastEvent(ctx context.Context, res *model
 			"impact_score":      res.ImpactScore,
 			"message":           fmt.Sprintf("Blast radius affects %d service(s) (impact %.1f%%)", len(res.AffectedServices), res.ImpactScore),
 		},
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.apiURL+"/api/v1/incidents/"+res.IncidentID+"/events", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := b.client.Do(req)
-	if err == nil {
-		resp.Body.Close()
-	}
+	}, nil)
 }

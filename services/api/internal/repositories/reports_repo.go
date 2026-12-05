@@ -13,7 +13,6 @@ import (
 // ReportRepository stores and retrieves generated incident reports.
 type ReportRepository interface {
 	CreateReport(ctx context.Context, rep *models.Report) (*models.Report, error)
-	GetReports(ctx context.Context, incidentID uuid.UUID) ([]*models.Report, error)
 	GetLatestReport(ctx context.Context, incidentID uuid.UUID, format string) (*models.Report, error)
 }
 
@@ -48,30 +47,6 @@ func (r *pgReportRepo) CreateReport(ctx context.Context, rep *models.Report) (*m
 		return nil, err
 	}
 	return &out, nil
-}
-
-func (r *pgReportRepo) GetReports(ctx context.Context, incidentID uuid.UUID) ([]*models.Report, error) {
-	const q = `
-		SELECT id, incident_id, report_type, format, content, file_path, created_at
-		FROM reports WHERE incident_id = $1 ORDER BY created_at DESC`
-
-	rows, err := r.pool.Query(ctx, q, incidentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	list := make([]*models.Report, 0)
-	for rows.Next() {
-		var rep models.Report
-		if err := rows.Scan(
-			&rep.ID, &rep.IncidentID, &rep.ReportType, &rep.Format, &rep.Content, &rep.FilePath, &rep.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		list = append(list, &rep)
-	}
-	return list, rows.Err()
 }
 
 func (r *pgReportRepo) GetLatestReport(ctx context.Context, incidentID uuid.UUID, format string) (*models.Report, error) {

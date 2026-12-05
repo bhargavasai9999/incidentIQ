@@ -1,17 +1,16 @@
 package detection
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -41,10 +40,10 @@ type IncidentDetector struct {
 	resourceThreshold  float64
 	redisClient        *redis.Client
 	logger             *zap.Logger
-	client             *http.Client
+	client             *httpx.Client
 
 	mu            sync.RWMutex
-	openIncidents map[string]string // key: service:rule -> incidentID
+	openIncidents map[string]string
 }
 
 // NewIncidentDetector creates an IncidentDetector with configured thresholds.
@@ -64,7 +63,7 @@ func NewIncidentDetector(
 		resourceThreshold:  resourceThreshold,
 		redisClient:        redisClient,
 		logger:             logger,
-		client:             &http.Client{Timeout: 10 * time.Second},
+		client:             httpx.New(10 * time.Second),
 		openIncidents:      make(map[string]string),
 	}
 }
@@ -202,38 +201,22 @@ func (d *IncidentDetector) handleTrigger(ctx context.Context, res models.Detecti
 		return
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	var inc models.IncidentSummary
+	err := d.client.PostJSON(ctx, d.apiURL+"/api/v1/incidents", map[string]any{
 		"title":             fmt.Sprintf("%s: %s", res.ServiceName, res.Message),
 		"description":       res.Message,
 		"severity":          res.Severity,
 		"affected_services": []string{res.ServiceName},
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.apiURL+"/api/v1/incidents", bytes.NewReader(payload))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := d.client.Do(req)
+	}, &inc)
 	if err != nil {
 		d.logger.Warn("failed to create auto-detected incident", zap.Error(err))
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return
-	}
-
-	var inc models.IncidentSummary
-	if err := json.NewDecoder(resp.Body).Decode(&inc); err != nil {
 		return
 	}
 
 	d.MarkIncidentOpen(res.ServiceName, res.RuleTriggered, inc.ID)
 	incidentsDetectedTotal.WithLabelValues(res.RuleTriggered).Inc()
 
-	// Record detection metric as initial evidence event
-	evBody, _ := json.Marshal(map[string]any{
+	_ = d.client.PostJSON(ctx, d.apiURL+"/api/v1/incidents/"+inc.ID+"/events", map[string]any{
 		"source":     "metrics",
 		"event_type": res.RuleTriggered,
 		"severity":   res.Severity,
@@ -243,14 +226,7 @@ func (d *IncidentDetector) handleTrigger(ctx context.Context, res models.Detecti
 			"current_value": res.CurrentValue,
 			"threshold":     res.Threshold,
 		},
-	})
-	evReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, d.apiURL+"/api/v1/incidents/"+inc.ID+"/events", bytes.NewReader(evBody))
-	if evReq != nil {
-		evReq.Header.Set("Content-Type", "application/json")
-		if evResp, err := d.client.Do(evReq); err == nil {
-			evResp.Body.Close()
-		}
-	}
+	}, nil)
 
 	if d.redisClient != nil {
 		jobBytes, _ := json.Marshal(models.Job{Type: "investigate", IncidentID: inc.ID})
@@ -265,17 +241,8 @@ func (d *IncidentDetector) handleTrigger(ctx context.Context, res models.Detecti
 }
 
 func (d *IncidentDetector) refreshOpenIncidents(ctx context.Context) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.apiURL+"/api/v1/incidents?status=open&limit=100", nil)
-	if err != nil {
-		return
-	}
-	resp, err := d.client.Do(req)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
 	var list []models.IncidentSummary
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+	if err := d.client.GetJSON(ctx, d.apiURL+"/api/v1/incidents?status=open&limit=100", &list); err != nil {
 		return
 	}
 
@@ -294,17 +261,8 @@ func (d *IncidentDetector) refreshOpenIncidents(ctx context.Context) {
 }
 
 func (d *IncidentDetector) listServices(ctx context.Context) ([]models.ServiceSummary, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.apiURL+"/api/v1/services", nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := d.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
 	var svcs []models.ServiceSummary
-	if err := json.NewDecoder(resp.Body).Decode(&svcs); err != nil {
+	if err := d.client.GetJSON(ctx, d.apiURL+"/api/v1/services", &svcs); err != nil {
 		return nil, err
 	}
 	return svcs, nil
@@ -312,20 +270,8 @@ func (d *IncidentDetector) listServices(ctx context.Context) ([]models.ServiceSu
 
 func (d *IncidentDetector) fetchBaselineP95(ctx context.Context, serviceName string) (float64, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/baselines/%s/latency_ms", d.apiURL, url.PathEscape(serviceName))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return 0, err
-	}
-	resp, err := d.client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("baseline status %d", resp.StatusCode)
-	}
 	var b models.BaselineData
-	if err := json.NewDecoder(resp.Body).Decode(&b); err != nil {
+	if err := d.client.GetJSON(ctx, endpoint, &b); err != nil {
 		return 0, err
 	}
 	return b.P95, nil
@@ -341,18 +287,8 @@ type promScalarResponse struct {
 
 func (d *IncidentDetector) queryServiceScalar(ctx context.Context, promQL string) (float64, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/query?query=%s", d.promURL, url.QueryEscape(promQL))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return 0, err
-	}
-	resp, err := d.client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-
 	var parsed promScalarResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := d.client.GetJSON(ctx, endpoint, &parsed); err != nil {
 		return 0, err
 	}
 	if len(parsed.Data.Result) == 0 || len(parsed.Data.Result[0].Value) < 2 {

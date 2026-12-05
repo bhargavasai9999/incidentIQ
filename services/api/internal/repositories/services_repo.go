@@ -19,9 +19,6 @@ type ServiceRepository interface {
 	GetService(ctx context.Context, id uuid.UUID) (*models.Service, error)
 	GetServiceByName(ctx context.Context, name string) (*models.Service, error)
 	ListServices(ctx context.Context) ([]*models.Service, error)
-	UpdateLastSeen(ctx context.Context, id uuid.UUID) error
-	DeleteService(ctx context.Context, id uuid.UUID) error
-	CountServices(ctx context.Context) (int64, error)
 }
 
 type pgServiceRepo struct {
@@ -116,20 +113,4 @@ func (r *pgServiceRepo) ListServices(ctx context.Context) ([]*models.Service, er
 		services = append(services, &s)
 	}
 	return services, rows.Err()
-}
-
-func (r *pgServiceRepo) UpdateLastSeen(ctx context.Context, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `UPDATE services SET last_seen = NOW(), updated_at = NOW() WHERE id = $1`, id)
-	return err
-}
-
-func (r *pgServiceRepo) DeleteService(ctx context.Context, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM services WHERE id = $1`, id)
-	return err
-}
-
-func (r *pgServiceRepo) CountServices(ctx context.Context) (int64, error) {
-	var count int64
-	err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM services`).Scan(&count)
-	return count, err
 }

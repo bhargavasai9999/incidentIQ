@@ -1,14 +1,13 @@
 package timeline
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"sort"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"go.uber.org/zap"
 )
@@ -27,7 +26,7 @@ type TimelineEntry struct {
 type TimelineReconstructor struct {
 	apiURL string
 	logger *zap.Logger
-	client *http.Client
+	client *httpx.Client
 }
 
 // NewTimelineReconstructor creates a TimelineReconstructor.
@@ -35,7 +34,7 @@ func NewTimelineReconstructor(apiURL string, logger *zap.Logger) *TimelineRecons
 	return &TimelineReconstructor{
 		apiURL: apiURL,
 		logger: logger,
-		client: &http.Client{Timeout: 15 * time.Second},
+		client: httpx.New(15 * time.Second),
 	}
 }
 
@@ -78,33 +77,13 @@ func BuildTimeline(events []models.IncidentEvent) []TimelineEntry {
 
 // Reconstruct fetches raw events for incidentID and posts timeline entries to the API.
 func (tr *TimelineReconstructor) Reconstruct(ctx context.Context, incidentID string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tr.apiURL+"/api/v1/incidents/"+incidentID+"/events", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := tr.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
 	var events []models.IncidentEvent
-	if err := json.NewDecoder(resp.Body).Decode(&events); err != nil {
+	if err := tr.client.GetJSON(ctx, tr.apiURL+"/api/v1/incidents/"+incidentID+"/events", &events); err != nil {
 		return err
 	}
 
-	entries := BuildTimeline(events)
-	for _, entry := range entries {
-		body, _ := json.Marshal(entry)
-		postReq, err := http.NewRequestWithContext(ctx, http.MethodPost, tr.apiURL+"/api/v1/incidents/"+incidentID+"/timeline", bytes.NewReader(body))
-		if err != nil {
-			continue
-		}
-		postReq.Header.Set("Content-Type", "application/json")
-		postResp, err := tr.client.Do(postReq)
-		if err == nil {
-			postResp.Body.Close()
-		}
+	for _, entry := range BuildTimeline(events) {
+		_ = tr.client.PostJSON(ctx, tr.apiURL+"/api/v1/incidents/"+incidentID+"/timeline", entry, nil)
 	}
 	return nil
 }

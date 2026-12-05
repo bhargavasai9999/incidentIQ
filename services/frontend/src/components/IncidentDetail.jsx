@@ -107,7 +107,6 @@ export function IncidentDetail({ incidentId, onBack, onNotify, onIncidentUpdated
 
   return (
     <div>
-      {/* Header */}
       <div className="page-header" style={{ alignItems: 'flex-start' }}>
         <div>
           <button className="btn btn-sm" onClick={onBack} style={{ marginBottom: 12 }}>
@@ -156,7 +155,6 @@ export function IncidentDetail({ incidentId, onBack, onNotify, onIncidentUpdated
         </div>
       </div>
 
-      {/* Sub-navigation tabs */}
       <div className="tabs-bar">
         <button
           className={`tab-btn ${tab === 'overview' ? 'active' : ''}`}
@@ -186,7 +184,6 @@ export function IncidentDetail({ incidentId, onBack, onNotify, onIncidentUpdated
 
       {tab === 'overview' && (
         <div className="two-col">
-          {/* Left column: Hypotheses + Recommendations */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="card section-card">
               <h3 className="section-title">
@@ -282,7 +279,6 @@ export function IncidentDetail({ incidentId, onBack, onNotify, onIncidentUpdated
             </div>
           </div>
 
-          {/* Right column: Confidence Rubric + Quick Impact */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="card section-card">
               <h3 className="section-title">

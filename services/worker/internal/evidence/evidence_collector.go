@@ -1,14 +1,12 @@
 package evidence
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"go.uber.org/zap"
 )
@@ -19,7 +17,7 @@ type EvidenceCollector struct {
 	jaegerURL string
 	promURL   string
 	logger    *zap.Logger
-	client    *http.Client
+	client    *httpx.Client
 }
 
 // NewEvidenceCollector constructs an EvidenceCollector.
@@ -29,7 +27,7 @@ func NewEvidenceCollector(apiURL, jaegerURL, promURL string, logger *zap.Logger)
 		jaegerURL: jaegerURL,
 		promURL:   promURL,
 		logger:    logger,
-		client:    &http.Client{Timeout: 15 * time.Second},
+		client:    httpx.New(15 * time.Second),
 	}
 }
 
@@ -85,18 +83,8 @@ type jaegerTraceList struct {
 // CollectTraceEvidence queries Jaeger for recent traces of serviceName around the incident window.
 func (ec *EvidenceCollector) CollectTraceEvidence(ctx context.Context, serviceName string, startTime time.Time) ([]models.TraceEvidence, error) {
 	endpoint := fmt.Sprintf("%s/api/traces?service=%s&limit=25&lookback=1h", ec.jaegerURL, url.QueryEscape(serviceName))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := ec.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	var parsed jaegerTraceList
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := ec.client.GetJSON(ctx, endpoint, &parsed); err != nil {
 		return nil, err
 	}
 
@@ -140,14 +128,6 @@ func (ec *EvidenceCollector) CollectMetricEvidence(ctx context.Context, serviceN
 	out := make([]models.MetricEvidence, 0)
 	for name, q := range queries {
 		endpoint := fmt.Sprintf("%s/api/v1/query?query=%s", ec.promURL, url.QueryEscape(q))
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := ec.client.Do(req)
-		if err != nil {
-			continue
-		}
 		var body struct {
 			Data struct {
 				Result []struct {
@@ -155,8 +135,9 @@ func (ec *EvidenceCollector) CollectMetricEvidence(ctx context.Context, serviceN
 				} `json:"result"`
 			} `json:"data"`
 		}
-		_ = json.NewDecoder(resp.Body).Decode(&body)
-		resp.Body.Close()
+		if err := ec.client.GetJSON(ctx, endpoint, &body); err != nil {
+			continue
+		}
 
 		if len(body.Data.Result) > 0 && len(body.Data.Result[0].Value) >= 2 {
 			var val float64
@@ -175,20 +156,11 @@ func (ec *EvidenceCollector) CollectMetricEvidence(ctx context.Context, serviceN
 }
 
 func (ec *EvidenceCollector) appendEvent(ctx context.Context, incidentID, source, eventType string, ts time.Time, severity string, payload map[string]any) {
-	body, _ := json.Marshal(map[string]any{
+	_ = ec.client.PostJSON(ctx, ec.apiURL+"/api/v1/incidents/"+incidentID+"/events", map[string]any{
 		"source":     source,
 		"event_type": eventType,
 		"event_time": ts,
 		"severity":   severity,
 		"payload":    payload,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ec.apiURL+"/api/v1/incidents/"+incidentID+"/events", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := ec.client.Do(req)
-	if err == nil {
-		resp.Body.Close()
-	}
+	}, nil)
 }

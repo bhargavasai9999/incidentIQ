@@ -14,8 +14,6 @@ import (
 type DependencyRepository interface {
 	UpsertDependency(ctx context.Context, sourceID, targetID uuid.UUID, protocol string, callCount, errorCount int64, avgLatencyMs float64) (*models.ServiceDependency, error)
 	GetAll(ctx context.Context) ([]*models.ServiceDependency, error)
-	GetDownstream(ctx context.Context, serviceID uuid.UUID) ([]*models.ServiceDependency, error)
-	GetUpstream(ctx context.Context, serviceID uuid.UUID) ([]*models.ServiceDependency, error)
 	UpsertBaseline(ctx context.Context, serviceID uuid.UUID, req *models.UpsertBaselineRequest) (*models.ServiceBaseline, error)
 	GetBaseline(ctx context.Context, serviceID uuid.UUID, metricName string) (*models.ServiceBaseline, error)
 }
@@ -80,41 +78,6 @@ func (r *pgDependencyRepo) GetAll(ctx context.Context) ([]*models.ServiceDepende
 		if err := rows.Scan(
 			&d.ID, &d.SourceServiceID, &d.TargetServiceID, &d.SourceName, &d.TargetName,
 			&d.CallCount, &d.ErrorCount, &d.AvgLatencyMs, &d.Protocol, &d.DiscoveredAt, &d.LastSeen,
-		); err != nil {
-			return nil, err
-		}
-		deps = append(deps, &d)
-	}
-	return deps, rows.Err()
-}
-
-func (r *pgDependencyRepo) GetDownstream(ctx context.Context, serviceID uuid.UUID) ([]*models.ServiceDependency, error) {
-	const q = `
-		SELECT id, source_service_id, target_service_id, call_count, error_count, avg_latency_ms, protocol, discovered_at, last_seen
-		FROM service_dependencies WHERE source_service_id = $1`
-	return r.queryDeps(ctx, q, serviceID)
-}
-
-func (r *pgDependencyRepo) GetUpstream(ctx context.Context, serviceID uuid.UUID) ([]*models.ServiceDependency, error) {
-	const q = `
-		SELECT id, source_service_id, target_service_id, call_count, error_count, avg_latency_ms, protocol, discovered_at, last_seen
-		FROM service_dependencies WHERE target_service_id = $1`
-	return r.queryDeps(ctx, q, serviceID)
-}
-
-func (r *pgDependencyRepo) queryDeps(ctx context.Context, q string, serviceID uuid.UUID) ([]*models.ServiceDependency, error) {
-	rows, err := r.pool.Query(ctx, q, serviceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	deps := make([]*models.ServiceDependency, 0)
-	for rows.Next() {
-		var d models.ServiceDependency
-		if err := rows.Scan(
-			&d.ID, &d.SourceServiceID, &d.TargetServiceID, &d.CallCount, &d.ErrorCount,
-			&d.AvgLatencyMs, &d.Protocol, &d.DiscoveredAt, &d.LastSeen,
 		); err != nil {
 			return nil, err
 		}

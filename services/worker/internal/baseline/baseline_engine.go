@@ -1,16 +1,14 @@
 package baseline
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/incidentiq/worker/internal/models"
 	"go.uber.org/zap"
 )
@@ -21,7 +19,7 @@ type BaselineEngine struct {
 	apiURL   string
 	interval time.Duration
 	logger   *zap.Logger
-	client   *http.Client
+	client   *httpx.Client
 }
 
 // NewBaselineEngine creates a BaselineEngine.
@@ -31,7 +29,7 @@ func NewBaselineEngine(promURL, apiURL string, interval time.Duration, logger *z
 		apiURL:   apiURL,
 		interval: interval,
 		logger:   logger,
-		client:   &http.Client{Timeout: 15 * time.Second},
+		client:   httpx.New(15 * time.Second),
 	}
 }
 
@@ -97,18 +95,8 @@ func (be *BaselineEngine) Compute(ctx context.Context) error {
 
 func (be *BaselineEngine) queryByService(ctx context.Context, promQL string) (map[string]float64, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/query?query=%s", be.promURL, url.QueryEscape(promQL))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := be.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	var parsed promQueryResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := be.client.GetJSON(ctx, endpoint, &parsed); err != nil {
 		return nil, err
 	}
 
@@ -131,14 +119,5 @@ func (be *BaselineEngine) queryByService(ctx context.Context, promQL string) (ma
 }
 
 func (be *BaselineEngine) storeBaseline(ctx context.Context, data models.BaselineData) {
-	body, _ := json.Marshal(data)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, be.apiURL+"/api/v1/baselines", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := be.client.Do(req)
-	if err == nil {
-		resp.Body.Close()
-	}
+	_ = be.client.PostJSON(ctx, be.apiURL+"/api/v1/baselines", data, nil)
 }

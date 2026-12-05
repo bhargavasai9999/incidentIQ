@@ -23,7 +23,6 @@ type IncidentRepository interface {
 	Resolve(ctx context.Context, id uuid.UUID) error
 	AddEvent(ctx context.Context, event *models.IncidentEvent) (*models.IncidentEvent, error)
 	GetEvents(ctx context.Context, incidentID uuid.UUID) ([]*models.IncidentEvent, error)
-	CountOpen(ctx context.Context) (int64, error)
 }
 
 type pgIncidentRepo struct {
@@ -233,10 +232,4 @@ func (r *pgIncidentRepo) GetEvents(ctx context.Context, incidentID uuid.UUID) ([
 		events = append(events, &ev)
 	}
 	return events, rows.Err()
-}
-
-func (r *pgIncidentRepo) CountOpen(ctx context.Context) (int64, error) {
-	var count int64
-	err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM incidents WHERE status IN ('open', 'investigating')`).Scan(&count)
-	return count, err
 }

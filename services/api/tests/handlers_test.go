@@ -49,9 +49,6 @@ func (m *mockServiceRepo) ListServices(_ context.Context) ([]*models.Service, er
 	}
 	return out, nil
 }
-func (m *mockServiceRepo) UpdateLastSeen(_ context.Context, _ uuid.UUID) error { return nil }
-func (m *mockServiceRepo) DeleteService(_ context.Context, _ uuid.UUID) error  { return nil }
-func (m *mockServiceRepo) CountServices(_ context.Context) (int64, error)      { return int64(len(m.items)), nil }
 
 type mockIncidentRepo struct {
 	items  map[uuid.UUID]*models.Incident
@@ -113,7 +110,6 @@ func (m *mockIncidentRepo) AddEvent(_ context.Context, ev *models.IncidentEvent)
 func (m *mockIncidentRepo) GetEvents(_ context.Context, id uuid.UUID) ([]*models.IncidentEvent, error) {
 	return m.events[id], nil
 }
-func (m *mockIncidentRepo) CountOpen(_ context.Context) (int64, error) { return int64(len(m.items)), nil }
 
 type mockDepsRepo struct{}
 
@@ -122,12 +118,6 @@ func (m *mockDepsRepo) UpsertDependency(_ context.Context, s, t uuid.UUID, p str
 }
 func (m *mockDepsRepo) GetAll(_ context.Context) ([]*models.ServiceDependency, error) {
 	return []*models.ServiceDependency{}, nil
-}
-func (m *mockDepsRepo) GetDownstream(_ context.Context, _ uuid.UUID) ([]*models.ServiceDependency, error) {
-	return nil, nil
-}
-func (m *mockDepsRepo) GetUpstream(_ context.Context, _ uuid.UUID) ([]*models.ServiceDependency, error) {
-	return nil, nil
 }
 func (m *mockDepsRepo) UpsertBaseline(_ context.Context, _ uuid.UUID, _ *models.UpsertBaselineRequest) (*models.ServiceBaseline, error) {
 	return nil, nil

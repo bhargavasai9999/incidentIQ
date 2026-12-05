@@ -14,9 +14,7 @@ async function request(path, options = {}) {
     try {
       const errBody = await res.json();
       msg = errBody.message || errBody.detail || msg;
-    } catch {
-      // ignore non-json errors
-    }
+    } catch {}
     throw new Error(msg);
   }
   return res.json();

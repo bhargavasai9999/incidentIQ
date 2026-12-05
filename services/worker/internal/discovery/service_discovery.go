@@ -1,13 +1,10 @@
 package discovery
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"time"
 
+	"github.com/incidentiq/worker/internal/httpx"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"go.uber.org/zap"
@@ -26,7 +23,7 @@ type ServiceDiscovery struct {
 	jaegerURL string
 	interval  time.Duration
 	logger    *zap.Logger
-	client    *http.Client
+	client    *httpx.Client
 }
 
 // NewServiceDiscovery constructs a ServiceDiscovery engine.
@@ -36,7 +33,7 @@ func NewServiceDiscovery(apiURL, jaegerURL string, interval time.Duration, logge
 		jaegerURL: jaegerURL,
 		interval:  interval,
 		logger:    logger,
-		client:    &http.Client{Timeout: 10 * time.Second},
+		client:    httpx.New(10 * time.Second),
 	}
 }
 
@@ -66,22 +63,8 @@ type jaegerServicesResp struct {
 
 // Discover fetches services from Jaeger and upserts each into the IncidentIQ API.
 func (sd *ServiceDiscovery) Discover(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sd.jaegerURL+"/api/services", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := sd.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("fetch jaeger services: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("jaeger returned status %d", resp.StatusCode)
-	}
-
 	var parsed jaegerServicesResp
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := sd.client.GetJSON(ctx, sd.jaegerURL+"/api/services", &parsed); err != nil {
 		return err
 	}
 
@@ -89,25 +72,16 @@ func (sd *ServiceDiscovery) Discover(ctx context.Context) error {
 		if name == "" || name == "jaeger-all-in-one" || name == "jaeger-query" {
 			continue
 		}
-		payload, _ := json.Marshal(map[string]any{
+		err := sd.client.PostJSON(ctx, sd.apiURL+"/api/v1/services", map[string]any{
 			"name":         name,
 			"display_name": name,
 			"metadata":     map[string]string{"source": "jaeger"},
-		})
-		upReq, err := http.NewRequestWithContext(ctx, http.MethodPost, sd.apiURL+"/api/v1/services", bytes.NewReader(payload))
-		if err != nil {
-			continue
-		}
-		upReq.Header.Set("Content-Type", "application/json")
-		upResp, err := sd.client.Do(upReq)
+		}, nil)
 		if err != nil {
 			sd.logger.Warn("failed to upsert service", zap.String("service", name), zap.Error(err))
 			continue
 		}
-		upResp.Body.Close()
-		if upResp.StatusCode < 300 {
-			servicesDiscoveredTotal.Inc()
-		}
+		servicesDiscoveredTotal.Inc()
 	}
 	return nil
 }
