@@ -180,8 +180,8 @@ Configuration follows a strict three-tier precedence—no hardcoded model string
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LLM_PROVIDER` | `auto` | Provider selection: `auto` (Gemini then OpenAI), `gemini`, `openai`, or `none` (offline heuristic mode) |
-| `GOOGLE_API_KEY` | `""` | Google Gemini API key (optional; offline fallback engages automatically if unset/unavailable) |
+| `LLM_PROVIDER` | `auto` | Provider selection: `auto` (Gemini Interactions API then OpenAI), `gemini`, `openai`, or `none` |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `""` | Google Gemini API key for `google-genai` Interactions API (falls back to heuristics if unset) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model ID passed to `ChatGoogleGenerativeAI` |
 | `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash,gemini-flash-latest` | Comma-separated backup Gemini models tried before heuristic fallback |
 | `OPENAI_API_KEY` | `""` | OpenAI API key (optional) |
@@ -190,6 +190,9 @@ Configuration follows a strict three-tier precedence—no hardcoded model string
 | `LLM_TEMPERATURE` | `0.1` | Sampling temperature for hypothesis synthesis |
 | `LLM_MAX_RETRIES` | `1` | Retry cap per model before failing over cleanly |
 | `LLM_TIMEOUT_SECONDS` | `15` | Per-call LLM timeout before fallback |
+| `LLM_MAX_OUTPUT_TOKENS` | `512` | Output token cap keeping hypotheses concise (≤3 hypotheses, 1-sentence reasoning) |
+| `LLM_MAX_INPUT_CHARS` | `4500` | Input context character budget after event deduplication, significance ranking, and RAG excerpting |
+| `LLM_MAX_EVENTS` / `LLM_MAX_TIMELINE` / `LLM_MAX_RAG_HITS` | `12` / `10` / `4` | Max compacted signal groups, timeline milestones, and RAG snippets (`LLM_RAG_SNIPPET_CHARS=220`) sent to LLM |
 | `LOG_LEVEL` / `ENVIRONMENT` | `info` / `production` (Compose) or `development` (local) | Structured zap/structlog verbosity & runtime mode |
 | `ERROR_RATE_THRESHOLD` | `0.05` | Worker error-spike anomaly rule trigger |
 | `LATENCY_ANOMALY_MULTIPLIER` | `3.0` | Worker P95 latency multiplier vs rolling baseline |

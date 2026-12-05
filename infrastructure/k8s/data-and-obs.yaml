@@ -33,6 +33,12 @@ data:
   LLM_TEMPERATURE: "0.1"
   LLM_MAX_RETRIES: "1"
   LLM_TIMEOUT_SECONDS: "15"
+  LLM_MAX_OUTPUT_TOKENS: "512"
+  LLM_MAX_INPUT_CHARS: "4500"
+  LLM_MAX_EVENTS: "12"
+  LLM_MAX_TIMELINE: "10"
+  LLM_MAX_RAG_HITS: "4"
+  LLM_RAG_SNIPPET_CHARS: "220"
 ---
 apiVersion: v1
 kind: Secret
@@ -45,6 +51,7 @@ stringData:
   POSTGRES_USER: "incidentiq"
   POSTGRES_PASSWORD: "incidentiq_secret"
   DATABASE_URL: "postgres://incidentiq:incidentiq_secret@postgres.incidentiq.svc.cluster.local:5432/incidentiq?sslmode=disable"
+  GEMINI_API_KEY: ""
   GOOGLE_API_KEY: ""
   OPENAI_API_KEY: ""
 ---

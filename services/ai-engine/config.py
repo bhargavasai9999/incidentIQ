@@ -16,6 +16,12 @@ DEFAULT_OPENAI_FALLBACK_MODELS = ("gpt-4o",)
 DEFAULT_LLM_TEMPERATURE = 0.1
 DEFAULT_LLM_MAX_RETRIES = 1
 DEFAULT_LLM_TIMEOUT_SECONDS = 15.0
+DEFAULT_LLM_MAX_OUTPUT_TOKENS = 512
+DEFAULT_LLM_MAX_INPUT_CHARS = 4500
+DEFAULT_LLM_MAX_EVENTS = 12
+DEFAULT_LLM_MAX_TIMELINE = 10
+DEFAULT_LLM_MAX_RAG_HITS = 4
+DEFAULT_LLM_RAG_SNIPPET_CHARS = 220
 
 _ENV_LOADED = False
 
@@ -86,6 +92,12 @@ class Settings:
     llm_temperature: float
     llm_max_retries: int
     llm_timeout_seconds: float
+    llm_max_output_tokens: int
+    llm_max_input_chars: int
+    llm_max_events: int
+    llm_max_timeline: int
+    llm_max_rag_hits: int
+    llm_rag_snippet_chars: int
 
 
 def load_settings() -> Settings:
@@ -97,7 +109,7 @@ def load_settings() -> Settings:
         api_url=_env_str("API_URL", "http://localhost:8080"),
         log_level=_env_str("LOG_LEVEL", "info"),
         llm_provider=_env_str("LLM_PROVIDER", DEFAULT_LLM_PROVIDER).lower(),
-        google_api_key=_env_str("GOOGLE_API_KEY", ""),
+        google_api_key=_env_str("GEMINI_API_KEY", "") or _env_str("GOOGLE_API_KEY", ""),
         gemini_model=_env_str("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
         gemini_fallback_models=_env_list("GEMINI_FALLBACK_MODELS", DEFAULT_GEMINI_FALLBACK_MODELS),
         openai_api_key=_env_str("OPENAI_API_KEY", ""),
@@ -106,4 +118,10 @@ def load_settings() -> Settings:
         llm_temperature=_env_float("LLM_TEMPERATURE", DEFAULT_LLM_TEMPERATURE),
         llm_max_retries=_env_int("LLM_MAX_RETRIES", DEFAULT_LLM_MAX_RETRIES),
         llm_timeout_seconds=_env_float("LLM_TIMEOUT_SECONDS", DEFAULT_LLM_TIMEOUT_SECONDS),
+        llm_max_output_tokens=_env_int("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS),
+        llm_max_input_chars=_env_int("LLM_MAX_INPUT_CHARS", DEFAULT_LLM_MAX_INPUT_CHARS),
+        llm_max_events=_env_int("LLM_MAX_EVENTS", DEFAULT_LLM_MAX_EVENTS),
+        llm_max_timeline=_env_int("LLM_MAX_TIMELINE", DEFAULT_LLM_MAX_TIMELINE),
+        llm_max_rag_hits=_env_int("LLM_MAX_RAG_HITS", DEFAULT_LLM_MAX_RAG_HITS),
+        llm_rag_snippet_chars=_env_int("LLM_RAG_SNIPPET_CHARS", DEFAULT_LLM_RAG_SNIPPET_CHARS),
     )

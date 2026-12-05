@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import structlog
 
+from agents.context_optimizer import CompactionStats, optimize_hypothesis_context
 from config import Settings, load_settings
 from prompts.hypothesis_prompt import HYPOTHESIS_SYSTEM_PROMPT, HYPOTHESIS_USER_TEMPLATE
 
@@ -37,53 +39,151 @@ def _unique_models(primary: str, fallbacks: tuple[str, ...]) -> list[str]:
     return ordered
 
 
-def _patch_gemini_retry(max_retries: int) -> None:
-    """Stop langchain_google_genai==1.0.5 from sleeping 60s on non-retryable 4xx/404 errors."""
+def _extract_text(raw: Any) -> str:
+    """Normalize string or multi-part content blocks returned by chat/interaction APIs."""
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, list):
+        parts: list[str] = []
+        for item in raw:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                if item.get("type") == "thinking":
+                    continue
+                val = item.get("text") or item.get("content")
+                if val:
+                    parts.append(str(val))
+            else:
+                text_attr = getattr(item, "text", None)
+                if text_attr:
+                    parts.append(str(text_attr))
+                elif getattr(item, "type", None) != "thinking":
+                    parts.append(str(item))
+        return "\n".join(parts)
+    text_attr = getattr(raw, "text", None)
+    if text_attr is not None:
+        return str(text_attr)
+    return str(raw)
+
+
+def _parse_hypothesis_items(raw_content: Any) -> list[dict[str, Any]]:
+    """Parse JSON array/object output from LLM responses cleanly."""
+    raw = _extract_text(raw_content).strip()
+    raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
-        import google.api_core.exceptions as gax
-        import langchain_google_genai.chat_models as cm
-        from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
-    except Exception:
-        return
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        start, end = raw.find("["), raw.rfind("]")
+        if start == -1 or end <= start:
+            raise
+        parsed = json.loads(raw[start : end + 1])
 
-    attempts = max(1, max_retries + 1)
+    if isinstance(parsed, dict):
+        if isinstance(parsed.get("hypotheses"), list):
+            return parsed["hypotheses"]
+        return [parsed]
+    if isinstance(parsed, list):
+        return parsed
+    raise ValueError(f"Expected JSON list of hypotheses, got {type(parsed).__name__}")
 
-    def _bounded_retry_decorator():
-        return retry(
-            reraise=True,
-            stop=stop_after_attempt(attempts),
-            wait=wait_exponential(multiplier=1, min=1, max=4),
-            retry=(
-                retry_if_exception_type(gax.ResourceExhausted)
-                | retry_if_exception_type(gax.ServiceUnavailable)
-                | retry_if_exception_type(gax.DeadlineExceeded)
-            ),
+
+class GeminiInteractionsLLM:
+    """Adapter around the official google-genai Interactions API (client.interactions.create)."""
+
+    def __init__(
+        self,
+        model: str,
+        api_key: str,
+        temperature: float = 0.1,
+        max_output_tokens: int = 512,
+        timeout: float = 15.0,
+        client: Any = None,
+    ) -> None:
+        self.model = model
+        self.temperature = temperature
+        self.max_output_tokens = max_output_tokens
+        self.timeout = timeout
+        if client is not None:
+            self._client = client
+        else:
+            from google import genai
+
+            self._client = genai.Client(api_key=api_key)
+
+    def invoke(self, messages: list[Any]) -> SimpleNamespace:
+        system_parts: list[str] = []
+        user_parts: list[str] = []
+        for msg in messages:
+            content = _extract_text(getattr(msg, "content", msg))
+            msg_type = str(getattr(msg, "type", "")).lower()
+            if msg_type == "system" or type(msg).__name__ == "SystemMessage":
+                if content:
+                    system_parts.append(content)
+            elif content:
+                user_parts.append(content)
+
+        if hasattr(self._client, "interactions"):
+            kwargs: dict[str, Any] = {
+                "model": self.model,
+                "input": "\n\n".join(user_parts),
+                "generation_config": {
+                    "temperature": self.temperature,
+                    "max_output_tokens": self.max_output_tokens,
+                },
+                "response_mime_type": "application/json",
+                "timeout": self.timeout,
+            }
+            if system_parts:
+                kwargs["system_instruction"] = "\n".join(system_parts)
+
+            interaction = self._client.interactions.create(**kwargs)
+            text = getattr(interaction, "output_text", None)
+            if text is None and getattr(interaction, "outputs", None):
+                text = _extract_text(interaction.outputs)
+            return SimpleNamespace(content=text or "")
+
+        from google.genai import types
+
+        cfg = types.GenerateContentConfig(
+            temperature=self.temperature,
+            max_output_tokens=self.max_output_tokens,
+            response_mime_type="application/json",
+            system_instruction="\n".join(system_parts) if system_parts else None,
         )
-
-    cm._create_retry_decorator = _bounded_retry_decorator
+        resp = self._client.models.generate_content(
+            model=self.model,
+            contents="\n\n".join(user_parts),
+            config=cfg,
+        )
+        return SimpleNamespace(content=getattr(resp, "text", None) or "")
 
 
 def _build_gemini_candidates(cfg: Settings) -> list[tuple[str, Any]]:
     if not cfg.google_api_key:
         return []
     try:
-        from langchain_google_genai import ChatGoogleGenerativeAI
+        from google import genai
+
+        shared_client = genai.Client(api_key=cfg.google_api_key)
     except Exception as exc:
         logger.warning("gemini_import_failed", error=str(exc))
         return []
 
-    _patch_gemini_retry(cfg.llm_max_retries)
     llms: list[tuple[str, Any]] = []
     for model_name in _unique_models(cfg.gemini_model, cfg.gemini_fallback_models):
         try:
             llms.append((
                 f"gemini:{model_name}",
-                ChatGoogleGenerativeAI(
+                GeminiInteractionsLLM(
                     model=model_name,
-                    google_api_key=cfg.google_api_key,
+                    api_key=cfg.google_api_key,
                     temperature=cfg.llm_temperature,
-                    max_retries=cfg.llm_max_retries,
+                    max_output_tokens=cfg.llm_max_output_tokens,
                     timeout=cfg.llm_timeout_seconds,
+                    client=shared_client,
                 ),
             ))
         except Exception as exc:
@@ -109,6 +209,7 @@ def _build_openai_candidates(cfg: Settings) -> list[tuple[str, Any]]:
                     model=model_name,
                     openai_api_key=cfg.openai_api_key,
                     temperature=cfg.llm_temperature,
+                    max_tokens=cfg.llm_max_output_tokens,
                     max_retries=cfg.llm_max_retries,
                     request_timeout=cfg.llm_timeout_seconds,
                 ),
@@ -143,9 +244,16 @@ def build_default_llm(cfg: Settings | None = None) -> Any:
 class HypothesisAgent:
     """Produces ranked root-cause hypotheses; never outputs a definitive single RCA."""
 
-    def __init__(self, llm: Any = None, fallback_llms: list[Any] | None = None) -> None:
+    def __init__(
+        self,
+        llm: Any = None,
+        fallback_llms: list[Any] | None = None,
+        settings: Settings | None = None,
+    ) -> None:
         self.llm = llm
         self.fallback_llms = list(fallback_llms or [])
+        self.settings = settings
+        self.last_compaction_stats: CompactionStats | None = None
 
     def generate(self, context: dict[str, Any]) -> list[Hypothesis]:
         candidates = [c for c in (self.llm, *self.fallback_llms) if c is not None]
@@ -160,22 +268,31 @@ class HypothesisAgent:
     def _ai_generate(self, context: dict[str, Any], llm: Any) -> list[Hypothesis]:
         from langchain_core.messages import HumanMessage, SystemMessage
 
-        incident = context.get("incident", {})
-        prompt = HYPOTHESIS_USER_TEMPLATE.format(
-            title=incident.get("title", "Unknown incident"),
-            severity=incident.get("severity", "medium"),
-            affected_services=", ".join(incident.get("affected_services", [])),
-            timeline=json.dumps(context.get("timeline", []), default=str),
-            events=json.dumps(context.get("events", []), default=str),
-            rag_results=json.dumps(context.get("rag_results", [])[:5], default=str),
+        cfg = self.settings or load_settings()
+        sections, stats = optimize_hypothesis_context(
+            context,
+            max_events=cfg.llm_max_events,
+            max_timeline=cfg.llm_max_timeline,
+            max_rag_hits=cfg.llm_max_rag_hits,
+            rag_snippet_chars=cfg.llm_rag_snippet_chars,
+            max_input_chars=cfg.llm_max_input_chars,
+        )
+        self.last_compaction_stats = stats
+        prompt = HYPOTHESIS_USER_TEMPLATE.format(**sections)
+        logger.info(
+            "llm_prompt_compacted",
+            raw_chars=stats.raw_chars,
+            optimized_chars=stats.optimized_chars,
+            reduction_pct=stats.reduction_pct,
+            est_raw_tokens=stats.estimated_raw_tokens,
+            est_opt_tokens=stats.estimated_optimized_tokens,
         )
         msg = llm.invoke([
-            SystemMessage(content=HYPOTHESIS_SYSTEM_PROMPT + "\nRespond strictly as JSON array of objects with keys: hypothesis, confidence, evidence, reasoning."),
+            SystemMessage(content=HYPOTHESIS_SYSTEM_PROMPT),
             HumanMessage(content=prompt),
         ])
-        raw = msg.content if hasattr(msg, "content") else str(msg)
-        raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        items = json.loads(raw)
+        raw = msg.content if hasattr(msg, "content") else msg
+        items = _parse_hypothesis_items(raw)
         hyps = [
             Hypothesis(
                 hypothesis=item["hypothesis"],

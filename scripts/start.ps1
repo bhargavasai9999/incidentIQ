@@ -56,7 +56,7 @@ function Import-DotEnv([string]$Path) {
 
 function Sync-K8sEnvOverrides {
     $cfgPatch = @{}
-    foreach ($k in @("LLM_PROVIDER", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "OPENAI_MODEL", "OPENAI_FALLBACK_MODELS", "LLM_TEMPERATURE", "LLM_MAX_RETRIES", "LLM_TIMEOUT_SECONDS", "LOG_LEVEL", "ENVIRONMENT")) {
+    foreach ($k in @("LLM_PROVIDER", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "OPENAI_MODEL", "OPENAI_FALLBACK_MODELS", "LLM_TEMPERATURE", "LLM_MAX_RETRIES", "LLM_TIMEOUT_SECONDS", "LLM_MAX_OUTPUT_TOKENS", "LLM_MAX_INPUT_CHARS", "LLM_MAX_EVENTS", "LLM_MAX_TIMELINE", "LLM_MAX_RAG_HITS", "LLM_RAG_SNIPPET_CHARS", "LOG_LEVEL", "ENVIRONMENT")) {
         $v = [Environment]::GetEnvironmentVariable($k, "Process")
         if (-not [string]::IsNullOrEmpty($v)) { $cfgPatch[$k] = $v }
     }
@@ -65,7 +65,7 @@ function Sync-K8sEnvOverrides {
         kubectl -n incidentiq patch configmap incidentiq-config --type=merge -p $json | Out-Null
     }
     $secPatch = @{}
-    foreach ($k in @("GOOGLE_API_KEY", "OPENAI_API_KEY")) {
+    foreach ($k in @("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY")) {
         $v = [Environment]::GetEnvironmentVariable($k, "Process")
         if (-not [string]::IsNullOrEmpty($v)) { $secPatch[$k] = $v }
     }

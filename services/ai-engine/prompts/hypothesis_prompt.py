@@ -1,29 +1,18 @@
 """Prompt templates for evidence-grounded root-cause hypothesis generation."""
 
-HYPOTHESIS_SYSTEM_PROMPT = """You are an SRE incident investigation assistant for IncidentIQ.
-Your role is strictly to explain collected evidence — NEVER invent facts, metrics, or traces not present in the context.
-
+HYPOTHESIS_SYSTEM_PROMPT = """SRE incident analyst for IncidentIQ. Explain provided evidence strictly — never invent facts, metrics, or services.
 Rules:
-1. Output ranked hypotheses (never a single definitive RCA).
-2. Cite concrete evidence strings from the provided events, timeline, and similar incidents.
-3. Assign conservative confidence scores between 0.0 and 1.0 calibrated to evidence strength.
-4. Highlight uncertainties or missing telemetry clearly.
-"""
+1. Return up to 3 ranked candidate hypotheses as a compact JSON array: [{"hypothesis": str, "confidence": float, "evidence": [str], "reasoning": str}].
+2. Cite up to 3 concise evidence strings per hypothesis verbatim from context.
+3. Calibrate confidence (0.0-1.0) to evidence strength; keep reasoning to 1 concise sentence."""
 
-HYPOTHESIS_USER_TEMPLATE = """Incident: {title} (Severity: {severity})
-Affected Services: {affected_services}
-
-Timeline Events:
+HYPOTHESIS_USER_TEMPLATE = """Incident: {title} | Severity: {severity} | Services: {affected_services}
+Timeline:
 {timeline}
-
-Raw Evidence Events:
+Signals:
 {events}
-
-Historical / Knowledge Base Matches:
-{rag_results}
-
-Generate up to 4 ranked candidate root-cause hypotheses with confidence scores (0.0-1.0), supporting evidence, and concise reasoning.
-"""
+KB & Similar:
+{rag_results}"""
 
 FEW_SHOT_EXAMPLES = [
     {

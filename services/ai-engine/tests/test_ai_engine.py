@@ -196,3 +196,92 @@ def test_hypothesis_agent_falls_back_across_llms():
         "events": [{"source": "metrics", "event_type": "latency_anomaly", "payload": {"postgres_pool": "100%"}}],
     })
     assert len(offline_hyps) >= 1
+
+
+def test_hypothesis_agent_handles_list_content_and_interactions_api():
+    from agents.hypothesis_agent import GeminiInteractionsLLM
+
+    class MultipartListLLM:
+        model = "multipart-model"
+
+        def invoke(self, _messages):
+            return SimpleNamespace(
+                content=[
+                    {"type": "thinking", "thinking": "Checking telemetry"},
+                    {"type": "text", "text": '```json\n[{"hypothesis":"Redis eviction storm","confidence":0.9,"evidence":["metrics:hit_ratio"],"reasoning":"Cache miss surge"}]\n```'},
+                ]
+            )
+
+    agent = HypothesisAgent(llm=MultipartListLLM())
+    hyps = agent.generate({"incident": {"title": "Cache slowdown", "affected_services": ["api"]}, "events": []})
+    assert len(hyps) == 1
+    assert hyps[0].hypothesis == "Redis eviction storm"
+
+    captured = {}
+
+    class FakeInteractions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                output_text='[{"hypothesis":"Pool limit","confidence":0.86,"evidence":["pool=100%"],"reasoning":"Saturated"}]'
+            )
+
+    fake_client = SimpleNamespace(interactions=FakeInteractions())
+    gemini_llm = GeminiInteractionsLLM(model="gemini-3.5-flash-lite", api_key="k", temperature=0.1, timeout=12.0, client=fake_client)
+    res = HypothesisAgent(llm=gemini_llm).generate({
+        "incident": {"title": "DB slow", "affected_services": ["payment-service"]},
+        "events": [],
+    })
+    assert captured["model"] == "gemini-3.5-flash-lite"
+    assert captured["response_mime_type"] == "application/json"
+    assert captured["generation_config"]["max_output_tokens"] == 512
+    assert res[0].hypothesis == "Pool limit"
+
+
+def test_context_optimizer_reduces_tokens_without_dropping_signals():
+    from agents.context_optimizer import optimize_hypothesis_context
+
+    # Construct noisy realistic context: 25 repeated error events, 20 timeline milestones, 5 verbose RAG docs
+    repeated_events = [
+        {
+            "id": f"ev-{i}",
+            "incident_id": "11111111-1111-1111-1111-111111111111",
+            "source": "metrics",
+            "event_type": "latency_anomaly",
+            "payload": {"service": "payment-service", "p95_ms": 1840, "postgres_pool": "100%", "trace_id": f"tr-{i}"},
+        }
+        for i in range(25)
+    ]
+    repeated_events.append({
+        "id": "ev-deploy",
+        "source": "deployments",
+        "event_type": "deployment",
+        "payload": {"service": "payment-service", "version": "v2.4.1"},
+    })
+    timeline = [
+        {"id": f"tl-{i}", "timestamp": f"2026-12-04T17:{i:02d}:00Z", "source": "metrics", "significance": 3 + (i % 7), "description": f"Latency sample {i}"}
+        for i in range(20)
+    ]
+    rag_docs = [
+        {
+            "collection": "runbooks",
+            "score": 0.92,
+            "document": ("General architecture overview. " * 20) + "For payment-service Postgres connection pool saturation, inspect pg_stat_activity locks and roll back v2.4.1.",
+            "metadata": {"source": f"runbook-{i}.md", "extra": "verbose metadata " * 10},
+        }
+        for i in range(5)
+    ]
+
+    sections, stats = optimize_hypothesis_context({
+        "incident": {"title": "Payment latency spike", "severity": "critical", "affected_services": ["payment-service"]},
+        "events": repeated_events,
+        "timeline": timeline,
+        "rag_results": rag_docs,
+    })
+
+    assert stats.reduction_pct >= 65.0
+    assert "[x25]" in sections["events"]
+    assert "v2.4.1" in sections["events"]
+    assert "postgres_pool=100%" in sections["events"]
+    assert "ev-0" not in sections["events"]
+    assert "pg_stat_activity" in sections["rag_results"]

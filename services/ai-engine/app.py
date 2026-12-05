@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
     llm_candidates = build_llm_candidates(settings)
     primary_llm = llm_candidates[0][1] if llm_candidates else None
     fallback_llms = [item[1] for item in llm_candidates[1:]]
-    hyp_agent = HypothesisAgent(llm=primary_llm, fallback_llms=fallback_llms)
+    hyp_agent = HypothesisAgent(llm=primary_llm, fallback_llms=fallback_llms, settings=settings)
     rec_agent = RecommendationAgent()
     rep_gen = ReportGenerator()
     workflow = create_investigation_workflow(rag, hyp_agent, rec_agent, rep_gen)

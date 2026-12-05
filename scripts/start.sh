@@ -117,10 +117,10 @@ else
   kubectl apply -k infrastructure/k8s
   python3 - <<'PY'
 import json, os, subprocess
-cfg = {k: os.environ[k] for k in ("LLM_PROVIDER","GEMINI_MODEL","GEMINI_FALLBACK_MODELS","OPENAI_MODEL","OPENAI_FALLBACK_MODELS","LLM_TEMPERATURE","LLM_MAX_RETRIES","LLM_TIMEOUT_SECONDS","LOG_LEVEL","ENVIRONMENT") if os.environ.get(k)}
+cfg = {k: os.environ[k] for k in ("LLM_PROVIDER","GEMINI_MODEL","GEMINI_FALLBACK_MODELS","OPENAI_MODEL","OPENAI_FALLBACK_MODELS","LLM_TEMPERATURE","LLM_MAX_RETRIES","LLM_TIMEOUT_SECONDS","LLM_MAX_OUTPUT_TOKENS","LLM_MAX_INPUT_CHARS","LLM_MAX_EVENTS","LLM_MAX_TIMELINE","LLM_MAX_RAG_HITS","LLM_RAG_SNIPPET_CHARS","LOG_LEVEL","ENVIRONMENT") if os.environ.get(k)}
 if cfg:
     subprocess.run(["kubectl", "-n", "incidentiq", "patch", "configmap", "incidentiq-config", "--type=merge", "-p", json.dumps({"data": cfg})], check=True, stdout=subprocess.DEVNULL)
-sec = {k: os.environ[k] for k in ("GOOGLE_API_KEY","OPENAI_API_KEY") if os.environ.get(k)}
+sec = {k: os.environ[k] for k in ("GEMINI_API_KEY","GOOGLE_API_KEY","OPENAI_API_KEY") if os.environ.get(k)}
 if sec:
     subprocess.run(["kubectl", "-n", "incidentiq", "patch", "secret", "incidentiq-secrets", "--type=merge", "-p", json.dumps({"stringData": sec})], check=True, stdout=subprocess.DEVNULL)
 PY
