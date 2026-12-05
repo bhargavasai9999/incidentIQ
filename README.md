@@ -185,8 +185,8 @@ Configuration follows a strict three-tier precedence—no hardcoded model string
 |---|---|---|
 | `LLM_PROVIDER` | `auto` | Provider selection: `auto` (Gemini Interactions API then OpenAI), `gemini`, `openai`, or `none` |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `""` | Google Gemini API key for `google-genai` Interactions API (falls back to heuristics if unset) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model ID passed to `ChatGoogleGenerativeAI` |
-| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash,gemini-flash-latest` | Comma-separated backup Gemini models tried before heuristic fallback |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model ID (`total_thought_tokens=0`, non-deprecated GA) |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.6-flash,gemini-3.8-flash` | Comma-separated backup GA Gemini models tried before heuristic fallback |
 | `OPENAI_API_KEY` | `""` | OpenAI API key (optional) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Primary OpenAI model ID passed to `ChatOpenAI` |
 | `OPENAI_FALLBACK_MODELS` | `gpt-4o` | Comma-separated backup OpenAI models |

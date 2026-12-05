@@ -146,7 +146,7 @@ def test_load_settings_and_llm_candidates_respect_env_vars(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key")
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
     monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.6-flash,gemini-3.8-flash")
     monkeypatch.setenv("OPENAI_MODEL", "gpt-4o-mini")
     monkeypatch.setenv("OPENAI_FALLBACK_MODELS", "")
     monkeypatch.setenv("LLM_MAX_RETRIES", "1")
@@ -161,7 +161,8 @@ def test_load_settings_and_llm_candidates_respect_env_vars(monkeypatch):
     labels = [label for label, _ in candidates]
     assert labels == [
         "gemini:gemini-3.5-flash-lite",
-        "gemini:gemini-3.5-flash",
+        "gemini:gemini-3.6-flash",
+        "gemini:gemini-3.8-flash",
         "openai:gpt-4o-mini",
     ]
 

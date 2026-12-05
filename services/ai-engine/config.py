@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 DEFAULT_LLM_PROVIDER = "auto"  # auto | gemini | openai | none
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_GEMINI_FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-flash-latest")
+DEFAULT_GEMINI_FALLBACK_MODELS = ("gemini-3.6-flash", "gemini-3.8-flash")
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_OPENAI_FALLBACK_MODELS = ("gpt-4o",)
 DEFAULT_LLM_TEMPERATURE = 0.1
